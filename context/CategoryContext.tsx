@@ -9,12 +9,12 @@ interface CategoryContextValue {
 }
 
 const CategoryContext = createContext<CategoryContextValue>({
-  activeCategory: 'ecom',
+  activeCategory: 'nutra',
   setActiveCategory: () => {},
 });
 
 export function CategoryProvider({ children }: { children: React.ReactNode }) {
-  const [activeCategory, setActiveCategory] = useState<CategoryType>('ecom');
+  const [activeCategory, setActiveCategory] = useState<CategoryType>('nutra');
   return (
     <CategoryContext.Provider value={{ activeCategory, setActiveCategory }}>
       {children}

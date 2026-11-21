@@ -39,10 +39,17 @@ export async function GET(req: NextRequest) {
       where.status = 'PUBLISHED';
     }
 
+    const subcategorySlug = searchParams.get('subcategory');
     if (subcategoryId) {
       where.subcategoryId = subcategoryId;
-    } else if (type) {
-      where.categoryType = type.toUpperCase();
+    } else if (subcategorySlug) {
+      where.subcategory = { slug: subcategorySlug };
+    } else if (type && type.toLowerCase() !== 'all') {
+      if (['NUTRA', 'ECOM'].includes(type.toUpperCase())) {
+        where.categoryType = type.toUpperCase();
+      } else {
+        where.subcategory = { slug: type.toLowerCase() };
+      }
     }
 
     // Fetch products and total count

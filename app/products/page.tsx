@@ -5,12 +5,34 @@ import { useSearchParams, useRouter } from "next/navigation";
 import ProductCard from "@/components/ProductCard";
 import SkeletonCard from "@/components/SkeletonCard";
 import Pagination from "@/components/Pagination";
-import { PackageSearch, Filter, List, LayoutGrid, Star, ArrowRight, CheckCircle2, Sparkles } from "lucide-react";
+import ProductComparisonTable from "@/components/ProductComparisonTable";
+import {
+  PackageSearch,
+  Filter,
+  List,
+  LayoutGrid,
+  Star,
+  ArrowRight,
+  CheckCircle2,
+  Sparkles,
+  ShieldCheck,
+  RotateCcw,
+} from "lucide-react";
 import Link from "next/link";
 import type { Product } from "@/lib/types";
 import { CollectionPageSchema, BreadcrumbSchema } from "@/components/SEOSchema";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://nutritionalreviews.org";
+
+const CATEGORY_FILTERS = [
+  { id: "all", label: "Todos los Suplementos" },
+  { id: "minerals", label: "Minerales" },
+  { id: "vitamins", label: "Vitaminas" },
+  { id: "protein-supplements", label: "Proteínas" },
+  { id: "extractos-botanicos", label: "Extractos Botánicos" },
+  { id: "salud-digestiva", label: "Salud Digestiva" },
+  { id: "longevidad-omegas", label: "Omegas y Longevidad" },
+];
 
 function ProductsContent() {
   const searchParams = useSearchParams();
@@ -20,13 +42,13 @@ function ProductsContent() {
   const [pagination, setPagination] = useState({ total: 0, page: 1, limit: 12, totalPages: 0 });
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
-  const [activeType, setActiveType] = useState<string>("ecom");
+  const [activeType, setActiveType] = useState<string>(searchParams.get("type") || "all");
 
   const page = parseInt(searchParams.get("page") || "1");
 
   useEffect(() => {
     setLoading(true);
-    const typeQuery = activeType ? `&type=${activeType}` : "";
+    const typeQuery = activeType && activeType !== "all" ? `&type=${activeType}` : "";
     fetch(`/api/products?page=${page}&limit=12${typeQuery}`)
       .then((r) => r.json())
       .then((data) => {
@@ -44,6 +66,18 @@ function ProductsContent() {
     params.set("page", newPage.toString());
     router.push(`/products?${params.toString()}`);
     window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleCategoryFilter = (catId: string) => {
+    setActiveType(catId);
+    const params = new URLSearchParams(searchParams);
+    if (catId === "all") {
+      params.delete("type");
+    } else {
+      params.set("type", catId);
+    }
+    params.set("page", "1");
+    router.push(`/products?${params.toString()}`);
   };
 
   return (
@@ -168,19 +202,39 @@ function ProductsContent() {
       </section>
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-12">
+        {/* Category Filters Bar */}
+        <div className="mb-6 flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
+          {CATEGORY_FILTERS.map((cat) => {
+            const isActive = activeType === cat.id;
+            return (
+              <button
+                key={cat.id}
+                onClick={() => handleCategoryFilter(cat.id)}
+                className={`flex-shrink-0 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                  isActive
+                    ? "bg-french_blue text-white shadow-md shadow-french_blue/20 ring-2 ring-french_blue/30"
+                    : "bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 border border-slate-200/80"
+                }`}
+              >
+                {cat.label}
+              </button>
+            );
+          })}
+        </div>
+
         {/* Toolbar */}
         <div className="flex items-center justify-between mb-8 sm:mb-10 bg-white p-3.5 sm:p-4 rounded-2xl sm:rounded-[2rem] border border-light_cyan shadow-sm">
           {/* Results count (left) */}
           <div className="hidden sm:block">
             <p className="text-xs font-extrabold text-bright_teal_blue uppercase tracking-widest px-2">
-              {pagination.total} Resultados
+              {pagination.total} {pagination.total === 1 ? "Producto Analizado" : "Productos Analizados"}
             </p>
           </div>
 
           {/* View Toggle */}
           <div className="flex items-center gap-3 ml-auto w-full sm:w-auto justify-between sm:justify-end">
             <p className="sm:hidden text-xs font-extrabold text-bright_teal_blue uppercase tracking-widest pl-1">
-              {pagination.total} Resultados
+              {pagination.total} {pagination.total === 1 ? "Resultado" : "Resultados"}
             </p>
 
             <div className="flex items-center bg-slate-50 p-1 rounded-xl border border-slate-100">
@@ -220,12 +274,21 @@ function ProductsContent() {
             ))}
           </div>
         ) : products.length === 0 ? (
-          <div className="py-20 text-center bg-white rounded-[2rem] sm:rounded-[3rem] border border-slate-100 shadow-sm">
+          <div className="py-20 text-center bg-white rounded-[2rem] sm:rounded-[3rem] border border-slate-100 shadow-sm p-8">
             <div className="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-4">
               <PackageSearch className="w-8 h-8 text-slate-300" />
             </div>
-            <h3 className="text-lg font-bold text-slate-900">No se encontraron productos</h3>
-            <p className="text-slate-500 mt-2">Intente ajustar sus filtros o términos de búsqueda.</p>
+            <h3 className="text-lg font-bold text-slate-900">No se encontraron productos en esta categoría</h3>
+            <p className="text-slate-500 mt-2 max-w-md mx-auto">
+              Actualmente estamos analizando nuevas formulaciones de esta categoría para verificar su pureza y etiquetado.
+            </p>
+            <button
+              onClick={() => handleCategoryFilter("all")}
+              className="mt-5 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-french_blue text-white text-xs font-bold hover:bg-bright_teal_blue transition-colors cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Ver Todos los Suplementos</span>
+            </button>
           </div>
         ) : (
           <div className={viewMode === "list" ? "flex flex-col gap-6" : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6"}>
@@ -245,6 +308,9 @@ function ProductsContent() {
             />
           </div>
         )}
+
+        {/* Comparative Matrix Section (Addressing SEO Problem 4) */}
+        <ProductComparisonTable />
       </div>
     </main>
   );
