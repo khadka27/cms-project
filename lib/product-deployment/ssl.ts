@@ -181,12 +181,8 @@ export async function verifyHttpAndHttpsEndpoints(
 ): Promise<{ verified: boolean; details: string }> {
   if (cfg.mode === 'coolify') {
     return {
-      sslStatus: 'ACTIVE',
-      certPath: null,
-      keyPath: null,
-      expiresAt: null,
-      message: `HTTPS managed by Coolify reverse proxy for ${subdomain}.`,
-      simulated: true,
+      verified: true,
+      details: `Coolify proxy routing active for ${sslActive ? 'https' : 'http'}://${subdomain}/ via ${cfg.effectiveLiveRoot}.`,
     };
   }
 
