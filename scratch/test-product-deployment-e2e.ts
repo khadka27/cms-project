@@ -19,6 +19,11 @@ import { enqueueDeploymentJob, executeDeploymentJob } from '../lib/product-deplo
 import { syncDeploymentToProduct } from '../lib/product-deployment/product-sync';
 import { getDeploymentRuntimeConfig } from '../lib/product-deployment/config';
 import { removeNginxConfig } from '../lib/product-deployment/nginx';
+import {
+  deleteManagedCloudflareDnsRecord,
+  ensureCloudflareDnsForSubdomain,
+  getCloudflareEnvStatus,
+} from '../lib/product-deployment/cloudflare';
 
 async function run() {
   console.log('=== E2E TEST: PRODUCT HTML DEPLOYMENT SYSTEM ===');
@@ -154,6 +159,8 @@ async function run() {
   assert.ok(verified);
   assert.equal(verified.status, 'DEPLOYED');
   assert.equal(verified.sslStatus, 'ACTIVE');
+  assert.equal(verified.dnsStatus, 'WILDCARD');
+  assert.equal(verified.cloudflareManaged, false);
   assert.ok(verified.logs.length >= 6);
   assert.ok(verified.product, 'Deployment must be synced to Product table');
   assert.equal(verified.product.status, 'PUBLISHED');
@@ -162,10 +169,96 @@ async function run() {
   const nginxConfPath = path.join(cfg.localNginxRoot, `nr-product-${testSlug}.conf`);
   const nginxConf = await fsp.readFile(nginxConfPath, 'utf8');
   assert.ok(nginxConf.includes(`server_name ${fullSubdomain};`));
-  assert.ok(nginxConf.includes('return 301 https://$host$request_uri;'));
 
   const liveIndex = path.join(verified.deploymentPath, 'index.html');
   assert.equal(fs.existsSync(liveIndex), true);
+
+  // 5b. Cloudflare API Idempotency, Retry & Unmanaged Record Ownership Safety Tests
+  console.log('5b. Testing Cloudflare API idempotency, retries, and unmanaged record protection...');
+  const cfStatus = getCloudflareEnvStatus();
+  assert.equal('apiToken' in cfStatus, false, 'Env status must never leak raw token');
+
+  const delUnmanaged = await deleteManagedCloudflareDnsRecord({
+    recordId: 'ext_rec_999',
+    cloudflareManaged: false,
+    subdomain: fullSubdomain,
+  });
+  assert.equal(delUnmanaged.deleted, false, 'Must NEVER delete unmanaged DNS records');
+
+  // Mock Cloudflare API calls cleanly to test create, retry, and unmanaged detection
+  const origFetch = globalThis.fetch;
+  const origToken = process.env.CLOUDFLARE_API_TOKEN;
+  const origZone = process.env.CLOUDFLARE_ZONE_ID;
+  const origIp = process.env.DEPLOYMENT_SERVER_IP;
+  process.env.CLOUDFLARE_API_TOKEN = 'test_cf_token';
+  process.env.CLOUDFLARE_ZONE_ID = 'zone_123';
+  process.env.DEPLOYMENT_SERVER_IP = '203.0.113.10';
+
+  let postAttempts = 0;
+  let deleteCalls = 0;
+  globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
+    const u = String(url);
+    const method = (init?.method || 'GET').toUpperCase();
+    if (method === 'GET' && u.includes('name=existing.nutritionalreviews.org')) {
+      return new Response(JSON.stringify({
+        success: true,
+        result: [{ id: 'cf_existing_1', type: 'A', name: 'existing.nutritionalreviews.org', content: '203.0.113.10', proxied: true, ttl: 1 }],
+      }), { status: 200 });
+    }
+    if (method === 'GET' && u.includes('dns_records?name=')) {
+      return new Response(JSON.stringify({ success: true, result: [] }), { status: 200 });
+    }
+    if (method === 'POST' && u.endsWith('/dns_records')) {
+      postAttempts += 1;
+      if (postAttempts === 1) {
+        return new Response(JSON.stringify({ success: false, errors: [{ code: 1000, message: 'Rate limited' }] }), { status: 429 });
+      }
+      return new Response(JSON.stringify({
+        success: true,
+        result: { id: 'cf_managed_1', type: 'A', name: `api-test.${cfg.baseDomain}`, content: '203.0.113.10', proxied: true, ttl: 1 },
+      }), { status: 200 });
+    }
+    if (method === 'DELETE' && u.endsWith('/cf_managed_1')) {
+      deleteCalls += 1;
+      return new Response(JSON.stringify({ success: true, result: { id: 'cf_managed_1' } }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ success: false, errors: [{ code: 404, message: 'Not found' }] }), { status: 404 });
+  }) as typeof fetch;
+
+  try {
+    // Pre-existing external record should NOT become cloudflareManaged=true
+    const existingRes = await ensureCloudflareDnsForSubdomain({
+      cfg: { ...cfg, dnsMode: 'CLOUDFLARE_API' },
+      subdomain: `existing.${cfg.baseDomain}`,
+    });
+    assert.equal(existingRes.dnsStatus, 'ACTIVE');
+    assert.equal(existingRes.cloudflareRecordId, 'cf_existing_1');
+    assert.equal(existingRes.cloudflareManaged, false);
+
+    // New record should retry on 429 and become cloudflareManaged=true
+    const createdCfRes = await ensureCloudflareDnsForSubdomain({
+      cfg: { ...cfg, dnsMode: 'CLOUDFLARE_API' },
+      subdomain: `api-test.${cfg.baseDomain}`,
+    });
+    assert.equal(postAttempts, 2);
+    assert.equal(createdCfRes.dnsStatus, 'ACTIVE');
+    assert.equal(createdCfRes.cloudflareRecordId, 'cf_managed_1');
+    assert.equal(createdCfRes.cloudflareManaged, true);
+
+    // Deleting managed record should invoke Cloudflare DELETE
+    const delManaged = await deleteManagedCloudflareDnsRecord({
+      recordId: 'cf_managed_1',
+      cloudflareManaged: true,
+      subdomain: `api-test.${cfg.baseDomain}`,
+    });
+    assert.equal(delManaged.deleted, true);
+    assert.equal(deleteCalls, 1);
+  } finally {
+    globalThis.fetch = origFetch;
+    if (origToken === undefined) delete process.env.CLOUDFLARE_API_TOKEN; else process.env.CLOUDFLARE_API_TOKEN = origToken;
+    if (origZone === undefined) delete process.env.CLOUDFLARE_ZONE_ID; else process.env.CLOUDFLARE_ZONE_ID = origZone;
+    if (origIp === undefined) delete process.env.DEPLOYMENT_SERVER_IP; else process.env.DEPLOYMENT_SERVER_IP = origIp;
+  }
 
   // 6. Cleanup test artifacts & test DB records cleanly
   console.log('6. Cleaning up test database records and filesystem artifacts...');

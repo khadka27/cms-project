@@ -115,9 +115,11 @@ export async function POST(
 
     const jobType = body.action === 'RETRY_SSL'
       ? 'RETRY_SSL'
-      : targetVersion !== deployment.currentVersion
-        ? 'ROLLBACK'
-        : 'REDEPLOY';
+      : body.action === 'RETRY_DNS'
+        ? 'RETRY_DNS'
+        : targetVersion !== deployment.currentVersion
+          ? 'ROLLBACK'
+          : 'REDEPLOY';
 
     if (targetVersion !== deployment.currentVersion) {
       await prisma.productDeployment.update({

@@ -26,6 +26,7 @@ import {
 import {
   DeploymentStatusBadge,
   SslStatusBadge,
+  DnsStatusBadge,
   isDeploymentInProgress,
   formatBytes,
 } from '@/components/admin/product-deployments/StatusBadges';
@@ -54,6 +55,11 @@ interface DeploymentDetail {
   status: string;
   sslStatus: string;
   sslExpiresAt: string | null;
+  dnsStatus: string;
+  cloudflareRecordId: string | null;
+  cloudflareManaged: boolean;
+  dnsProxied: boolean;
+  dnsError: string | null;
   currentVersion: number;
   lastError: string | null;
   price: number;
@@ -178,7 +184,7 @@ export default function ProductDeploymentDetailPage() {
     }
   };
 
-  const handleDeployAction = async (mode: 'DEPLOY' | 'REDEPLOY' | 'RETRY_SSL') => {
+  const handleDeployAction = async (mode: 'DEPLOY' | 'REDEPLOY' | 'RETRY_SSL' | 'RETRY_DNS') => {
     setBusyAction(mode);
     try {
       const url =
@@ -188,7 +194,9 @@ export default function ProductDeploymentDetailPage() {
       const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(mode === 'RETRY_SSL' ? { action: 'RETRY_SSL' } : {}),
+        body: JSON.stringify(
+          mode === 'RETRY_SSL' || mode === 'RETRY_DNS' ? { action: mode } : {}
+        ),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to queue job');
@@ -303,6 +311,7 @@ export default function ProductDeploymentDetailPage() {
             <div className="flex items-center gap-2.5 flex-wrap">
               <h1 className="text-xl font-bold text-gray-900">{deployment.title}</h1>
               <DeploymentStatusBadge status={deployment.status} />
+              <DnsStatusBadge status={deployment.dnsStatus || 'NONE'} proxied={deployment.dnsProxied} />
               <SslStatusBadge status={deployment.sslStatus} />
               <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono text-xs font-bold">
                 v{deployment.currentVersion}
@@ -310,6 +319,7 @@ export default function ProductDeploymentDetailPage() {
             </div>
             <p className="text-xs text-gray-500 mt-1 font-mono">
               {deployment.subdomain} · {deployment.deploymentPath}
+              {deployment.cloudflareRecordId && ` · CF Record: ${deployment.cloudflareRecordId}${deployment.cloudflareManaged ? ' (managed)' : ' (external)'}`}
             </p>
           </div>
         </div>
@@ -347,6 +357,17 @@ export default function ProductDeploymentDetailPage() {
               <ExternalLink className="w-3.5 h-3.5" />
               Open Live
             </a>
+          )}
+          {deployment.dnsStatus === 'FAILED' && (
+            <button
+              type="button"
+              disabled={active || busyAction !== null}
+              onClick={() => handleDeployAction('RETRY_DNS')}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-orange-50 border border-orange-200 text-orange-800 hover:bg-orange-100 text-xs font-semibold cursor-pointer"
+            >
+              <Globe className="w-3.5 h-3.5" />
+              Retry DNS
+            </button>
           )}
           {deployment.sslStatus === 'FAILED' && (
             <button
@@ -397,6 +418,12 @@ export default function ProductDeploymentDetailPage() {
       {deployment.lastError && (
         <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
           <strong>Last Error:</strong> {deployment.lastError}
+        </div>
+      )}
+
+      {deployment.dnsError && (
+        <div className="p-4 rounded-xl bg-orange-50 border border-orange-200 text-xs text-orange-800">
+          <strong>Cloudflare DNS Error:</strong> {deployment.dnsError}
         </div>
       )}
 

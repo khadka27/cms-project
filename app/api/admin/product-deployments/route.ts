@@ -17,6 +17,7 @@ import {
 import { enqueueDeploymentJob } from '@/lib/product-deployment/deployment';
 import { addDeploymentLog } from '@/lib/product-deployment/logger';
 import { syncDeploymentToProduct } from '@/lib/product-deployment/product-sync';
+import { getCloudflareEnvStatus } from '@/lib/product-deployment/cloudflare';
 
 export async function GET(req: NextRequest) {
   const auth = await requireAdminSession();
@@ -71,6 +72,8 @@ export async function GET(req: NextRequest) {
         deploymentRoot: cfg.deploymentRoot,
         mode: cfg.mode,
         sslMode: cfg.sslMode,
+        dnsMode: cfg.dnsMode,
+        cloudflareConfigured: getCloudflareEnvStatus().configured,
         autoListInProducts: cfg.autoListInProducts,
       },
     });

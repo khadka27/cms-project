@@ -15,6 +15,7 @@ import {
 import { addDeploymentLog } from '@/lib/product-deployment/logger';
 import { syncDeploymentToProduct } from '@/lib/product-deployment/product-sync';
 import { removeNginxConfig } from '@/lib/product-deployment/nginx';
+import { deleteManagedCloudflareDnsRecord, getCloudflareEnvStatus } from '@/lib/product-deployment/cloudflare';
 
 export async function GET(
   _req: NextRequest,
@@ -53,6 +54,11 @@ export async function GET(
       runtime: {
         baseDomain: cfg.baseDomain,
         mode: cfg.mode,
+        dnsMode: cfg.dnsMode,
+        cloudflare: {
+          configured: getCloudflareEnvStatus().configured,
+          domain: getCloudflareEnvStatus().domain,
+        },
       },
     });
   } catch (err) {
@@ -169,6 +175,13 @@ export async function DELETE(
     }
 
     const cfg = await getDeploymentRuntimeConfig();
+
+    // Remove managed Cloudflare DNS record ONLY if created/managed by this app
+    await deleteManagedCloudflareDnsRecord({
+      recordId: existing.cloudflareRecordId,
+      cloudflareManaged: existing.cloudflareManaged,
+      subdomain: existing.subdomain,
+    }).catch(() => {});
 
     // Remove Nginx config and deployed/stored files safely
     await removeNginxConfig(cfg, existing.slug).catch(() => {});

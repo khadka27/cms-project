@@ -256,6 +256,12 @@ model ProductDeployment {
   status             DeploymentStatus           @default(DRAFT)
   sslStatus          SslStatus                  @default(NONE)
   sslExpiresAt       DateTime?
+  dnsStatus          DnsStatus                  @default(NONE)
+  cloudflareRecordId String?
+  cloudflareManaged  Boolean                    @default(false)
+  dnsProxied         Boolean                    @default(true)
+  dnsError           String?                    @db.Text
+  dnsVerifiedAt      DateTime?
   currentVersion     Int                        @default(1)
   lastError          String?                    @db.Text
   price              Float                      @default(0)
@@ -338,7 +344,7 @@ model ProductDeploymentJob {
 model ProductDeploymentSettings {
   id                  String   @id @default("default")
   baseDomain          String   @default("nutritionalreviews.org")
-  deploymentMode      String   @default("COOLIFY_PROXY")
+  deploymentMode      String   @default("CUSTOM_NGINX_PROXY")
   deploymentRoot      String   @default("/var/www/product-deployments")
   nginxSitesAvailable String   @default("/etc/nginx/sites-available")
   nginxSitesEnabled   String   @default("/etc/nginx/sites-enabled")
@@ -346,6 +352,8 @@ model ProductDeploymentSettings {
   sslMode             String   @default("WILDCARD_OR_INDIVIDUAL")
   wildcardCertPath    String?
   wildcardKeyPath     String?
+  dnsMode             String   @default("WILDCARD_OR_API")
+  cloudflareProxied   Boolean  @default(true)
   maxZipSizeMb        Int      @default(50)
   maxExtractedSizeMb  Int      @default(150)
   maxFileCount        Int      @default(1000)
@@ -378,11 +386,22 @@ enum SslStatus {
   @@map("ssl_status")
 }
 
+enum DnsStatus {
+  NONE
+  PENDING
+  WILDCARD
+  ACTIVE
+  FAILED
+
+  @@map("dns_status")
+}
+
 enum DeploymentJobType {
   DEPLOY
   REDEPLOY
   ROLLBACK
   RETRY_SSL
+  RETRY_DNS
   DELETE
 
   @@map("deployment_job_type")

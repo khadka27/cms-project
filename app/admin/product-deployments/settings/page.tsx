@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Settings, Save, CheckCircle2, AlertCircle, Loader2, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Settings, Save, CheckCircle2, AlertCircle, Loader2, ShieldCheck, Cloud } from 'lucide-react';
 
 interface SettingsState {
   baseDomain: string;
-  deploymentMode: 'COOLIFY_PROXY' | 'NGINX_HOST';
+  deploymentMode: 'CUSTOM_NGINX_PROXY' | 'NGINX_HOST';
   deploymentRoot: string;
   nginxSitesAvailable: string;
   nginxSitesEnabled: string;
@@ -14,14 +14,25 @@ interface SettingsState {
   sslMode: string;
   wildcardCertPath: string;
   wildcardKeyPath: string;
+  dnsMode: 'WILDCARD' | 'CLOUDFLARE_API' | 'WILDCARD_OR_API' | 'DISABLED';
+  cloudflareProxied: boolean;
   maxZipSizeMb: number;
   maxExtractedSizeMb: number;
   maxFileCount: number;
   autoListInProducts: boolean;
 }
 
+interface CloudflareEnvReadiness {
+  configured: boolean;
+  tokenPresent: boolean;
+  zoneIdPresent: boolean;
+  domain: string | null;
+  serverIpConfigured: boolean;
+}
+
 export default function ProductDeploymentSettingsPage() {
   const [form, setForm] = useState<SettingsState | null>(null);
+  const [cfEnv, setCfEnv] = useState<CloudflareEnvReadiness | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -33,7 +44,8 @@ export default function ProductDeploymentSettingsPage() {
         if (data.settings) {
           setForm({
             baseDomain: data.settings.baseDomain,
-            deploymentMode: (data.settings.deploymentMode as 'COOLIFY_PROXY' | 'NGINX_HOST') || 'COOLIFY_PROXY',
+            deploymentMode:
+              data.settings.deploymentMode === 'NGINX_HOST' ? 'NGINX_HOST' : 'CUSTOM_NGINX_PROXY',
             deploymentRoot: data.settings.deploymentRoot,
             nginxSitesAvailable: data.settings.nginxSitesAvailable,
             nginxSitesEnabled: data.settings.nginxSitesEnabled,
@@ -41,11 +53,16 @@ export default function ProductDeploymentSettingsPage() {
             sslMode: data.settings.sslMode,
             wildcardCertPath: data.settings.wildcardCertPath || '',
             wildcardKeyPath: data.settings.wildcardKeyPath || '',
+            dnsMode: (data.settings.dnsMode as SettingsState['dnsMode']) || 'WILDCARD_OR_API',
+            cloudflareProxied: data.settings.cloudflareProxied ?? true,
             maxZipSizeMb: data.settings.maxZipSizeMb,
             maxExtractedSizeMb: data.settings.maxExtractedSizeMb,
             maxFileCount: data.settings.maxFileCount,
             autoListInProducts: Boolean(data.settings.autoListInProducts),
           });
+        }
+        if (data.cloudflareEnv) {
+          setCfEnv(data.cloudflareEnv);
         }
       })
       .finally(() => setLoading(false));
@@ -109,10 +126,9 @@ export default function ProductDeploymentSettingsPage() {
 
       <form onSubmit={handleSave} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 space-y-6">
         <div className="p-4 rounded-xl bg-light_cyan/40 border border-turquoise_surf/30 text-xs text-slate-700 space-y-1.5">
-          <p className="font-bold text-deep_twilight">Coolify + Wildcard Subdomain Setup</p>
+          <p className="font-bold text-deep_twilight">Custom Nginx Proxy + Coolify Container Setup</p>
           <p>
-            When running on <strong>Coolify</strong>, keep <strong>Coolify Reverse Proxy + Built-in Static Router</strong> selected.
-            In Coolify → <strong>Manage Domains</strong>, add <code className="bg-white px-1.5 py-0.5 rounded font-mono">https://*.{form.baseDomain}</code> and mount persistent storage at <code className="bg-white px-1.5 py-0.5 rounded font-mono">/app/storage</code> (or <code className="bg-white px-1.5 py-0.5 rounded font-mono">{form.deploymentRoot}</code>).
+            When your Next.js app runs in <strong>Coolify</strong> (port <code className="bg-white px-1 rounded font-mono">3011</code>) behind a <strong>custom Nginx reverse proxy</strong>, keep <strong>Custom Nginx Reverse Proxy → App Subdomain Router</strong> selected. Point your host Nginx wildcard <code className="bg-white px-1.5 py-0.5 rounded font-mono">server_name {form.baseDomain} *.{form.baseDomain};</code> to <code className="bg-white px-1 rounded font-mono">127.0.0.1:3011</code> with <code className="bg-white px-1 rounded font-mono">proxy_set_header Host $host;</code> and mount persistent storage at <code className="bg-white px-1.5 py-0.5 rounded font-mono">/app/storage</code>.
           </p>
         </div>
 
@@ -121,11 +137,11 @@ export default function ProductDeploymentSettingsPage() {
             <label className="block text-xs font-semibold text-gray-700 mb-1">Deployment Engine Mode</label>
             <select
               value={form.deploymentMode}
-              onChange={(e) => setForm({ ...form, deploymentMode: e.target.value as 'COOLIFY_PROXY' | 'NGINX_HOST' })}
+              onChange={(e) => setForm({ ...form, deploymentMode: e.target.value as 'CUSTOM_NGINX_PROXY' | 'NGINX_HOST' })}
               className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm bg-white"
             >
-              <option value="COOLIFY_PROXY">Coolify Reverse Proxy + Built-in Subdomain Router (Recommended for Coolify)</option>
-              <option value="NGINX_HOST">Dedicated Host Nginx + Certbot CLI (Bare-Metal VPS / Shared Volume)</option>
+              <option value="CUSTOM_NGINX_PROXY">Custom Nginx Reverse Proxy → App Subdomain Router (Coolify Port 3011)</option>
+              <option value="NGINX_HOST">Direct Host Nginx Static Files + Certbot CLI (Mounted /var/www)</option>
             </select>
           </div>
 
@@ -217,6 +233,67 @@ export default function ProductDeploymentSettingsPage() {
               />
             </div>
           </div>
+        </div>
+
+        <div className="pt-4 border-t border-gray-100 space-y-4">
+          <h2 className="text-xs font-bold text-gray-800 uppercase tracking-wider flex items-center gap-1.5">
+            <Cloud className="w-4 h-4 text-orange-500" />
+            Cloudflare DNS Integration
+          </h2>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">DNS Resolution Mode</label>
+              <select
+                value={form.dnsMode}
+                onChange={(e) => setForm({ ...form, dnsMode: e.target.value as SettingsState['dnsMode'] })}
+                className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm bg-white"
+              >
+                <option value="WILDCARD_OR_API">Wildcard First, Fallback Cloudflare API (Recommended)</option>
+                <option value="WILDCARD">Wildcard DNS Only (*.{form.baseDomain})</option>
+                <option value="CLOUDFLARE_API">Cloudflare API Individual A Record per Subdomain</option>
+                <option value="DISABLED">Disabled</option>
+              </select>
+            </div>
+
+            <div className="flex items-center pt-5">
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.cloudflareProxied}
+                  onChange={(e) => setForm({ ...form, cloudflareProxied: e.target.checked })}
+                  className="w-4 h-4 rounded"
+                />
+                Enable Cloudflare Proxy (Orange Cloud) for API-managed records
+              </label>
+            </div>
+          </div>
+
+          {cfEnv && (
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-gray-200/80 text-xs space-y-2">
+              <p className="font-semibold text-gray-700">Server Environment Variables (.env — never exposed to browser):</p>
+              <div className="flex flex-wrap gap-2">
+                {[
+                  ['CLOUDFLARE_API_TOKEN', cfEnv.tokenPresent],
+                  ['CLOUDFLARE_ZONE_ID', cfEnv.zoneIdPresent],
+                  ['CLOUDFLARE_DOMAIN', Boolean(cfEnv.domain)],
+                  ['DEPLOYMENT_SERVER_IP', cfEnv.serverIpConfigured],
+                ].map(([envKey, ok]) => (
+                  <span
+                    key={String(envKey)}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-mono text-[11px] font-semibold border ${
+                      ok
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : 'bg-slate-100 text-slate-500 border-slate-200'
+                    }`}
+                  >
+                    {ok ? <CheckCircle2 className="w-3 h-3" /> : <AlertCircle className="w-3 h-3" />}
+                    {String(envKey)}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="pt-4 border-t border-gray-100 space-y-4">

@@ -10,6 +10,8 @@ import {
   ShieldOff,
   RotateCcw,
   FileCode2,
+  Cloud,
+  CloudOff,
 } from 'lucide-react';
 
 const IN_PROGRESS_STATUSES = new Set([
@@ -96,6 +98,58 @@ export function SslStatusBadge({ status }: { status: string }) {
         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-500 border border-slate-200">
           <ShieldOff className="w-3.5 h-3.5 text-slate-400" />
           None
+        </span>
+      );
+  }
+}
+
+export function DnsStatusBadge({
+  status,
+  proxied = true,
+}: {
+  status: string;
+  proxied?: boolean;
+}) {
+  switch (status) {
+    case 'WILDCARD':
+      return (
+        <span
+          title="Routed through wildcard DNS (*.domain)"
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200"
+        >
+          <Cloud className="w-3.5 h-3.5 text-sky-600" />
+          Wildcard{proxied ? ' · CF' : ''}
+        </span>
+      );
+    case 'ACTIVE':
+      return (
+        <span
+          title={proxied ? 'Cloudflare Proxied DNS Active' : 'Cloudflare DNS Active (DNS Only)'}
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-orange-50 text-orange-700 border border-orange-200"
+        >
+          <Cloud className="w-3.5 h-3.5 text-orange-500" />
+          {proxied ? 'CF Proxied' : 'DNS Active'}
+        </span>
+      );
+    case 'PENDING':
+      return (
+        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+          <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-600" />
+          DNS Sync
+        </span>
+      );
+    case 'FAILED':
+      return (
+        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-red-50 text-red-700 border border-red-200">
+          <CloudOff className="w-3.5 h-3.5 text-red-600" />
+          DNS Failed
+        </span>
+      );
+    default:
+      return (
+        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-500 border border-slate-200">
+          <CloudOff className="w-3.5 h-3.5 text-slate-400" />
+          Pending
         </span>
       );
   }

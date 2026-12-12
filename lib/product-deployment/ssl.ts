@@ -46,13 +46,13 @@ export async function provisionAndVerifySsl(
     };
   }
 
-  if (cfg.mode === 'coolify') {
+  if (cfg.mode === 'proxy') {
     return {
       sslStatus: 'ACTIVE',
       certPath: null,
       keyPath: null,
       expiresAt: null,
-      message: `HTTPS managed by Coolify reverse proxy for ${subdomain}.`,
+      message: `HTTPS terminated by custom Nginx reverse proxy for ${subdomain}.`,
       simulated: true,
     };
   }
@@ -179,10 +179,10 @@ export async function verifyHttpAndHttpsEndpoints(
   subdomain: string,
   sslActive: boolean
 ): Promise<{ verified: boolean; details: string }> {
-  if (cfg.mode === 'coolify') {
+  if (cfg.mode === 'proxy') {
     return {
       verified: true,
-      details: `Coolify proxy routing active for ${sslActive ? 'https' : 'http'}://${subdomain}/ via ${cfg.effectiveLiveRoot}.`,
+      details: `Custom Nginx proxy routing active for ${sslActive ? 'https' : 'http'}://${subdomain}/ via ${cfg.effectiveLiveRoot}.`,
     };
   }
 

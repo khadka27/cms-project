@@ -1,54 +1,82 @@
-# Product HTML Deployment System — Coolify & Nginx Production Setup
+# Product HTML Deployment System — Coolify + Custom Host Nginx Setup
 
-This guide explains how to run the HTML Product Upload & Subdomain Deployment System on **Coolify** (recommended) or dedicated host **Nginx**.
+This guide explains how to run the HTML Product Upload & Subdomain Deployment System when your Next.js app runs in **Coolify** (port `3011`) behind your **custom host Nginx reverse proxy** and **Cloudflare DNS**.
 
-## Option A: Coolify Production Setup (Recommended)
+## Architecture (Coolify App + Custom Host Nginx)
 
-Because Coolify runs the Next.js app inside a Docker container behind Coolify's reverse proxy (Traefik / Caddy):
-
-### 1. Wildcard DNS Record
-Add a wildcard DNS `A` record pointing to your server IP:
+### 1. Cloudflare DNS Record
+Add a wildcard `A` record in Cloudflare pointing to your Contabo VPS IP:
 ```
 Type: A
-Host: *
-Value: <YOUR_SERVER_IP>
+Name: *
+Content: <YOUR_CONTABO_SERVER_IP>
+Proxy: Proxied
 ```
+*(Or use `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ZONE_ID` + `CLOUDFLARE_DOMAIN` + `DEPLOYMENT_SERVER_IP` in `.env` for automatic per-subdomain Cloudflare API DNS management.)*
 
-### 2. Coolify Domains (`Manage Domains`)
-In your Coolify Application → **General → Domains**:
+### 2. Custom Host Nginx Wildcard Config (Proxying to Coolify Port 3011)
+In your host `/etc/nginx/sites-available/nutritionalreviews.conf`:
+
+```nginx
+server {
+    listen 80;
+    listen [::]:80;
+    server_name nutritionalreviews.org *.nutritionalreviews.org;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name nutritionalreviews.org *.nutritionalreviews.org;
+
+    # Cloudflare Origin Certificate or Wildcard Let's Encrypt
+    ssl_certificate     /etc/ssl/cloudflare/nutritionalreviews.org.pem;
+    ssl_certificate_key /etc/ssl/cloudflare/nutritionalreviews.org.key;
+
+    client_max_body_size 60M;
+
+    location / {
+        proxy_pass http://127.0.0.1:3011;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+    }
+}
 ```
-https://nutritionalreviews.org,https://*.nutritionalreviews.org
+Enable & reload:
+```bash
+sudo nginx -t && sudo systemctl reload nginx
 ```
-Coolify automatically provisions Let's Encrypt HTTPS certificates and proxies subdomain requests (`<productname>.nutritionalreviews.org`) straight into port `3011` (`proxy.ts` → `/api/live-product/[host]`).
+Now every deployed subdomain (`https://<productname>.nutritionalreviews.org`) passes cleanly through your custom host Nginx → Coolify port `3011` → `proxy.ts` → `/api/live-product/[host]`, serving static HTML/CSS/JS/images directly without SSH or per-product Nginx edits!
 
 ### 3. Coolify Persistent Storage (CRITICAL!)
 In Coolify Application → **Storages → + Add Persistent Storage**:
-- Mount Path: `/app/storage` (or `/var/www/product-deployments` if preferred, matching `Deployment Root Directory` in Settings)
+- Mount Path: `/app/storage`
 
-This preserves uploaded `.zip` packages, previews, and live deployed product sites across container rebuilds.
+This preserves uploaded `.zip` archives, previews, and live product sites across Coolify deployments.
 
-### 4. Environment Variables
+### 4. Server Environment Variables (Coolify Secrets — Never use `NEXT_PUBLIC_`)
 ```env
-PRODUCT_DEPLOYMENT_TARGET="COOLIFY_PROXY"
+PRODUCT_DEPLOYMENT_TARGET="CUSTOM_NGINX_PROXY"
 PRODUCT_BASE_DOMAIN="nutritionalreviews.org"
 PRODUCT_DEPLOYMENT_ROOT="/var/www/product-deployments"
+
+CLOUDFLARE_API_TOKEN="your_cloudflare_api_token"
+CLOUDFLARE_ZONE_ID="your_cloudflare_zone_id"
+CLOUDFLARE_DOMAIN="nutritionalreviews.org"
+DEPLOYMENT_SERVER_IP="YOUR_CONTABO_SERVER_IP"
 ```
-In `COOLIFY_PROXY` mode:
-- Uploaded product sites deploy automatically in the background as soon as you click **Deploy** (no separate PM2 worker required).
-- If `/var/www/product-deployments` is not mounted/writable inside the container, files automatically store safely inside `/app/storage/product-deployments/live/<slug>`.
-- Isolated Nginx `.conf` files are still generated in `/app/storage/product-deployments/nginx/` in case you also front Coolify with an external Nginx proxy.
 
 ---
 
-## Option B: Dedicated Host Nginx + Certbot + PM2
+## Alternative Option: Direct Static Files via Host Nginx (`NGINX_HOST`)
 
-If you run directly on the host OS or mount `/var/www/product-deployments` + host Nginx into the container:
-
-1. Switch **Deployment Engine Mode** in **Admin → Productos HTML → Settings** to **Dedicated Host Nginx + Certbot CLI**.
-2. Install the scoped helper script:
-   ```bash
-   sudo mkdir -p /var/www/product-deployments
-   sudo install -m 0750 -o root -g root scripts/nr-product-deploy-helper.sh /usr/local/bin/nr-product-deploy-helper
-   ```
-3. Grant narrow `sudoers` permission for `/usr/local/bin/nr-product-deploy-helper`.
-4. Run both web + worker via PM2 (`pm2 start ecosystem.config.cjs`).
+If you prefer host Nginx serving static files directly from `/var/www/product-deployments` without proxying subdomains to Next.js:
+1. Mount `/var/www/product-deployments` and configure `/usr/local/bin/nr-product-deploy-helper` (`scripts/nr-product-deploy-helper.sh`).
+2. Switch **Deployment Engine Mode** in **Admin → Productos HTML → Settings** to **Direct Host Nginx Static Files + Certbot CLI**.

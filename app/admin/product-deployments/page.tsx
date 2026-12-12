@@ -34,6 +34,7 @@ import {
 import {
   DeploymentStatusBadge,
   SslStatusBadge,
+  DnsStatusBadge,
   isDeploymentInProgress,
   formatBytes,
 } from '@/components/admin/product-deployments/StatusBadges';
@@ -51,6 +52,10 @@ interface ProductDeploymentRow {
   previewUrl: string;
   status: string;
   sslStatus: string;
+  dnsStatus: string;
+  dnsProxied: boolean;
+  cloudflareManaged: boolean;
+  dnsError: string | null;
   currentVersion: number;
   listInProducts: boolean;
   lastError: string | null;
@@ -282,6 +287,7 @@ export default function ProductDeploymentsDashboard() {
                   <th className="text-left px-4 py-3 font-semibold text-gray-500">Subdomain</th>
                   <th className="text-left px-4 py-3 font-semibold text-gray-500">Deployment URL</th>
                   <th className="text-left px-4 py-3 font-semibold text-gray-500">Status</th>
+                  <th className="text-left px-4 py-3 font-semibold text-gray-500">Cloudflare DNS</th>
                   <th className="text-left px-4 py-3 font-semibold text-gray-500">SSL</th>
                   <th className="text-left px-4 py-3 font-semibold text-gray-500">Version</th>
                   <th className="text-left px-4 py-3 font-semibold text-gray-500">Last Updated</th>
@@ -339,6 +345,10 @@ export default function ProductDeploymentsDashboard() {
 
                       <td className="px-4 py-3.5">
                         <DeploymentStatusBadge status={dep.status} />
+                      </td>
+
+                      <td className="px-4 py-3.5">
+                        <DnsStatusBadge status={dep.dnsStatus || 'NONE'} proxied={dep.dnsProxied} />
                       </td>
 
                       <td className="px-4 py-3.5">

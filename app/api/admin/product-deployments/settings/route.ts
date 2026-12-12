@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db';
 import { requireAdminSession } from '@/lib/product-deployment/auth';
 import { getOrCreateDeploymentSettings } from '@/lib/product-deployment/config';
+import { getCloudflareEnvStatus } from '@/lib/product-deployment/cloudflare';
 
 export async function GET() {
   const auth = await requireAdminSession();
@@ -9,7 +10,17 @@ export async function GET() {
 
   try {
     const settings = await getOrCreateDeploymentSettings();
-    return NextResponse.json({ settings });
+    const cf = getCloudflareEnvStatus();
+    return NextResponse.json({
+      settings,
+      cloudflareEnv: {
+        configured: cf.configured,
+        tokenPresent: cf.tokenPresent,
+        zoneIdPresent: cf.zoneIdPresent,
+        domain: cf.domain,
+        serverIpConfigured: cf.serverIpConfigured,
+      },
+    });
   } catch (err) {
     console.error('[ProductDeployment Settings GET] Error:', err);
     return NextResponse.json({ error: 'Failed to load settings' }, { status: 500 });
@@ -44,9 +55,15 @@ export async function PUT(req: NextRequest) {
       return NextResponse.json({ error: 'Invalid SSL mode.' }, { status: 400 });
     }
 
-    const deploymentMode = String(body.deploymentMode || 'COOLIFY_PROXY').toUpperCase();
-    if (!['COOLIFY_PROXY', 'NGINX_HOST'].includes(deploymentMode)) {
+    const rawMode = String(body.deploymentMode || 'CUSTOM_NGINX_PROXY').toUpperCase();
+    const deploymentMode = rawMode === 'COOLIFY_PROXY' ? 'CUSTOM_NGINX_PROXY' : rawMode;
+    if (!['CUSTOM_NGINX_PROXY', 'NGINX_HOST'].includes(deploymentMode)) {
       return NextResponse.json({ error: 'Invalid deployment mode.' }, { status: 400 });
+    }
+
+    const dnsMode = String(body.dnsMode || 'WILDCARD_OR_API').toUpperCase();
+    if (!['WILDCARD', 'CLOUDFLARE_API', 'WILDCARD_OR_API', 'DISABLED'].includes(dnsMode)) {
+      return NextResponse.json({ error: 'Invalid Cloudflare DNS mode.' }, { status: 400 });
     }
 
     const updated = await prisma.productDeploymentSettings.update({
@@ -61,6 +78,8 @@ export async function PUT(req: NextRequest) {
         sslMode,
         wildcardCertPath: body.wildcardCertPath ? String(body.wildcardCertPath).trim() : null,
         wildcardKeyPath: body.wildcardKeyPath ? String(body.wildcardKeyPath).trim() : null,
+        dnsMode,
+        cloudflareProxied: body.cloudflareProxied !== undefined ? Boolean(body.cloudflareProxied) : true,
         maxZipSizeMb: Math.min(Math.max(Number(body.maxZipSizeMb) || 50, 1), 250),
         maxExtractedSizeMb: Math.min(Math.max(Number(body.maxExtractedSizeMb) || 150, 5), 1000),
         maxFileCount: Math.min(Math.max(Number(body.maxFileCount) || 1000, 10), 10000),

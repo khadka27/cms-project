@@ -11,6 +11,10 @@ import { provisionAndVerifySsl, verifyHttpAndHttpsEndpoints } from './ssl';
 import { copyDirectoryRecursive, rollbackLiveFilesAndNginx } from './rollback';
 import { assertPathWithinRoot, validateMainHtmlFile, validateSlug } from './validation';
 import { syncDeploymentToProduct } from './product-sync';
+import {
+  deleteManagedCloudflareDnsRecord,
+  ensureCloudflareDnsForSubdomain,
+} from './cloudflare';
 
 const execFileAsync = promisify(execFile);
 
@@ -95,6 +99,17 @@ export async function executeDeploymentJob(jobId: string): Promise<void> {
       });
 
       await removeNginxConfig(cfg, deployment.slug).catch(() => {});
+      const dnsCleanup = await deleteManagedCloudflareDnsRecord({
+        recordId: deployment.cloudflareRecordId,
+        cloudflareManaged: deployment.cloudflareManaged,
+        subdomain: deployment.subdomain,
+      });
+      await addDeploymentLog(deployment.id, {
+        version: targetVersionNumber,
+        level: 'INFO',
+        step: 'DNS_CLEANUP',
+        message: dnsCleanup.reason,
+      });
       const rootBase = cfg.effectiveLiveRoot;
       await fsp.rm(path.join(rootBase, deployment.slug), { recursive: true, force: true }).catch(() => {});
       await fsp.rm(path.join(rootBase, `${deployment.slug}.backup`), { recursive: true, force: true }).catch(() => {});
@@ -225,7 +240,50 @@ export async function executeDeploymentJob(jobId: string): Promise<void> {
       message: `Applied Nginx config (${nginxRes.confPath})${nginxRes.simulated ? ' [local mode]' : ' and validated nginx -t'}`,
     });
 
-    // Step 5: Configure SSL via Certbot or Wildcard certificate
+    // Step 4.5: Cloudflare DNS Verification & Provisioning
+    await prisma.productDeployment.update({
+      where: { id: deployment.id },
+      data: { dnsStatus: 'PENDING', dnsError: null },
+    });
+
+    let dnsResult: Awaited<ReturnType<typeof ensureCloudflareDnsForSubdomain>>;
+    try {
+      dnsResult = await ensureCloudflareDnsForSubdomain({
+        cfg,
+        subdomain: deployment.subdomain,
+        existingRecordId: deployment.cloudflareRecordId,
+        cloudflareManaged: deployment.cloudflareManaged,
+      });
+      await prisma.productDeployment.update({
+        where: { id: deployment.id },
+        data: {
+          dnsStatus: dnsResult.dnsStatus,
+          cloudflareRecordId: dnsResult.cloudflareRecordId,
+          cloudflareManaged: dnsResult.cloudflareManaged,
+          dnsProxied: dnsResult.dnsProxied,
+          dnsVerifiedAt: dnsResult.verifiedAt,
+          dnsError: null,
+        },
+      });
+      await addDeploymentLog(deployment.id, {
+        version: targetVersionNumber,
+        level: 'SUCCESS',
+        step: 'DNS',
+        message: dnsResult.message,
+      });
+    } catch (dnsErr) {
+      const dnsErrMsg = dnsErr instanceof Error ? dnsErr.message : String(dnsErr);
+      await prisma.productDeployment.update({
+        where: { id: deployment.id },
+        data: {
+          dnsStatus: 'FAILED',
+          dnsError: dnsErrMsg,
+        },
+      });
+      throw new Error(`DNS verification/provisioning failed: ${dnsErrMsg}`);
+    }
+
+    // Step 5: Configure SSL via Certbot, Wildcard, or Coolify Proxy
     await prisma.productDeployment.update({
       where: { id: deployment.id },
       data: { status: 'SSL_PENDING', sslStatus: 'PENDING' },
@@ -240,17 +298,19 @@ export async function executeDeploymentJob(jobId: string): Promise<void> {
       finalSslStatus = sslRes.sslStatus;
       sslExpiresAt = sslRes.expiresAt;
 
-      if (sslRes.sslStatus === 'ACTIVE' && sslRes.certPath && sslRes.keyPath) {
-        await applyNginxConfig(cfg, {
-          slug: deployment.slug,
-          subdomain: deployment.subdomain,
-          documentRoot: liveDir,
-          mainHtmlFile: mainHtml,
-          sslCertPath: sslRes.certPath,
-          sslKeyPath: sslRes.keyPath,
-          enableHttpsRedirect: true,
-        });
+      if (sslRes.sslStatus === 'ACTIVE') {
         finalUrl = `https://${deployment.subdomain}`;
+        if (sslRes.certPath && sslRes.keyPath) {
+          await applyNginxConfig(cfg, {
+            slug: deployment.slug,
+            subdomain: deployment.subdomain,
+            documentRoot: liveDir,
+            mainHtmlFile: mainHtml,
+            sslCertPath: sslRes.certPath,
+            sslKeyPath: sslRes.keyPath,
+            enableHttpsRedirect: true,
+          });
+        }
       }
 
       await addDeploymentLog(deployment.id, {
@@ -390,7 +450,7 @@ export async function executeDeploymentJob(jobId: string): Promise<void> {
 export async function enqueueDeploymentJob(
   deploymentId: string,
   version: number,
-  jobType: 'DEPLOY' | 'REDEPLOY' | 'ROLLBACK' | 'RETRY_SSL' | 'DELETE'
+  jobType: 'DEPLOY' | 'REDEPLOY' | 'ROLLBACK' | 'RETRY_SSL' | 'RETRY_DNS' | 'DELETE'
 ) {
   await prisma.productDeploymentJob.updateMany({
     where: { deploymentId, status: 'PENDING' },
