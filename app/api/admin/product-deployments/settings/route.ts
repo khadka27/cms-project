@@ -44,10 +44,16 @@ export async function PUT(req: NextRequest) {
       return NextResponse.json({ error: 'Invalid SSL mode.' }, { status: 400 });
     }
 
+    const deploymentMode = String(body.deploymentMode || 'COOLIFY_PROXY').toUpperCase();
+    if (!['COOLIFY_PROXY', 'NGINX_HOST'].includes(deploymentMode)) {
+      return NextResponse.json({ error: 'Invalid deployment mode.' }, { status: 400 });
+    }
+
     const updated = await prisma.productDeploymentSettings.update({
       where: { id: 'default' },
       data: {
         baseDomain,
+        deploymentMode,
         deploymentRoot,
         nginxSitesAvailable: String(body.nginxSitesAvailable || '/etc/nginx/sites-available').trim(),
         nginxSitesEnabled: String(body.nginxSitesEnabled || '/etc/nginx/sites-enabled').trim(),

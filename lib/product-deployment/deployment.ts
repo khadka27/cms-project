@@ -24,7 +24,7 @@ async function deployDirectoryAtomically(
     throw new Error(slugCheck.error || 'Invalid deployment slug');
   }
 
-  const rootBase = cfg.mode === 'local' ? cfg.localLiveRoot : cfg.deploymentRoot;
+  const rootBase = cfg.effectiveLiveRoot;
   await fsp.mkdir(rootBase, { recursive: true });
 
   const liveDir = assertPathWithinRoot(slug, rootBase);
@@ -95,7 +95,7 @@ export async function executeDeploymentJob(jobId: string): Promise<void> {
       });
 
       await removeNginxConfig(cfg, deployment.slug).catch(() => {});
-      const rootBase = cfg.mode === 'local' ? cfg.localLiveRoot : cfg.deploymentRoot;
+      const rootBase = cfg.effectiveLiveRoot;
       await fsp.rm(path.join(rootBase, deployment.slug), { recursive: true, force: true }).catch(() => {});
       await fsp.rm(path.join(rootBase, `${deployment.slug}.backup`), { recursive: true, force: true }).catch(() => {});
       await fsp.rm(path.join(cfg.storageRoot, 'uploads', deployment.id), { recursive: true, force: true }).catch(() => {});
@@ -420,5 +420,60 @@ export async function enqueueDeploymentJob(
     message: `Enqueued ${jobType} job (${job.id}) for version v${version}`,
   });
 
+  // In Coolify / single-container deployments (where PM2 worker isn't separate),
+  // process pending jobs asynchronously in the background right away.
+  if (process.env.PRODUCT_DEPLOYMENT_EXTERNAL_WORKER !== 'true') {
+    setImmediate(() => {
+      void claimAndExecuteSpecificJob(job.id);
+    });
+  }
+
   return job;
+}
+
+export async function claimAndExecuteSpecificJob(jobId: string): Promise<void> {
+  try {
+    const claimed = await prisma.productDeploymentJob.updateMany({
+      where: { id: jobId, status: 'PENDING' },
+      data: {
+        status: 'PROCESSING',
+        lockedAt: new Date(),
+        lockedBy: `app-bg-${process.pid}`,
+        startedAt: new Date(),
+        attempts: { increment: 1 },
+      },
+    });
+    if (claimed.count === 1) {
+      await executeDeploymentJob(jobId);
+    }
+  } catch (err) {
+    console.error('[ProductDeployment] Background execution error:', err);
+  }
+}
+
+export async function recoverAndDrainPendingJobsOnStartup(): Promise<void> {
+  if (process.env.PRODUCT_DEPLOYMENT_EXTERNAL_WORKER === 'true') return;
+  try {
+    const cutoff = new Date(Date.now() - 5 * 60 * 1000);
+    await prisma.productDeploymentJob.updateMany({
+      where: {
+        status: 'PROCESSING',
+        OR: [{ lockedAt: { lt: cutoff } }, { lockedAt: null }],
+      },
+      data: { status: 'PENDING', lockedAt: null, lockedBy: null },
+    });
+
+    const pending = await prisma.productDeploymentJob.findMany({
+      where: { status: 'PENDING' },
+      orderBy: { createdAt: 'asc' },
+      take: 10,
+      select: { id: true },
+    });
+
+    for (const j of pending) {
+      await claimAndExecuteSpecificJob(j.id);
+    }
+  } catch (err) {
+    console.error('[ProductDeployment] Startup job recovery skipped:', err);
+  }
 }

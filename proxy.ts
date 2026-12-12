@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server';
 export default withAuth(
   function proxy(req) {
     const host = req.headers.get('host') || '';
+    const hostname = host.split(':')[0].toLowerCase();
     const proto = req.headers.get('x-forwarded-proto') || 'https';
     const url = req.nextUrl;
 
@@ -16,6 +17,21 @@ export default withAuth(
     // 2. Protocol enforcement: http -> https in production
     if (proto === 'http' && process.env.NODE_ENV === 'production' && !host.includes('localhost')) {
       return NextResponse.redirect(`https://${host}${url.pathname}${url.search}`, 301);
+    }
+
+    // 3. Deployed Product Subdomain Routing (Coolify Wildcard Proxy -> /api/live-product/[host])
+    const baseDomain = (process.env.PRODUCT_BASE_DOMAIN || 'nutritionalreviews.org').toLowerCase();
+    const isProductSubdomain =
+      (hostname.endsWith(`.${baseDomain}`) && hostname !== baseDomain && hostname !== `www.${baseDomain}`) ||
+      (hostname.endsWith('.localhost') && hostname !== 'localhost');
+
+    if (isProductSubdomain && !url.pathname.startsWith('/api/live-product/')) {
+      // Never expose CMS admin or admin APIs on untrusted product HTML subdomains
+      if (url.pathname.startsWith('/admin') || url.pathname.startsWith('/api/admin')) {
+        return new NextResponse('Not Found', { status: 404 });
+      }
+      const targetPath = url.pathname === '/' ? '' : url.pathname;
+      return NextResponse.rewrite(new URL(`/api/live-product/${hostname}${targetPath}`, req.url));
     }
 
     // Check if user is trying to access admin routes
@@ -62,6 +78,6 @@ export const config = {
      * - _next/image (image optimization pipeline)
      * - Static asset files
      */
-    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|json|webmanifest)).*)',
+    '/((?!_next/static|_next/image).*)',
   ],
 };

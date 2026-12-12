@@ -172,7 +172,7 @@ export async function DELETE(
 
     // Remove Nginx config and deployed/stored files safely
     await removeNginxConfig(cfg, existing.slug).catch(() => {});
-    const rootBase = cfg.mode === 'local' ? cfg.localLiveRoot : cfg.deploymentRoot;
+    const rootBase = cfg.effectiveLiveRoot;
     await fsp.rm(path.join(rootBase, existing.slug), { recursive: true, force: true }).catch(() => {});
     await fsp.rm(path.join(rootBase, `${existing.slug}.backup`), { recursive: true, force: true }).catch(() => {});
     await fsp.rm(path.join(cfg.storageRoot, 'uploads', existing.id), { recursive: true, force: true }).catch(() => {});

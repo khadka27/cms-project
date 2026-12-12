@@ -6,6 +6,7 @@ import { ArrowLeft, Settings, Save, CheckCircle2, AlertCircle, Loader2, ShieldCh
 
 interface SettingsState {
   baseDomain: string;
+  deploymentMode: 'COOLIFY_PROXY' | 'NGINX_HOST';
   deploymentRoot: string;
   nginxSitesAvailable: string;
   nginxSitesEnabled: string;
@@ -32,6 +33,7 @@ export default function ProductDeploymentSettingsPage() {
         if (data.settings) {
           setForm({
             baseDomain: data.settings.baseDomain,
+            deploymentMode: (data.settings.deploymentMode as 'COOLIFY_PROXY' | 'NGINX_HOST') || 'COOLIFY_PROXY',
             deploymentRoot: data.settings.deploymentRoot,
             nginxSitesAvailable: data.settings.nginxSitesAvailable,
             nginxSitesEnabled: data.settings.nginxSitesEnabled,
@@ -106,7 +108,27 @@ export default function ProductDeploymentSettingsPage() {
       )}
 
       <form onSubmit={handleSave} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 space-y-6">
+        <div className="p-4 rounded-xl bg-light_cyan/40 border border-turquoise_surf/30 text-xs text-slate-700 space-y-1.5">
+          <p className="font-bold text-deep_twilight">Coolify + Wildcard Subdomain Setup</p>
+          <p>
+            When running on <strong>Coolify</strong>, keep <strong>Coolify Reverse Proxy + Built-in Static Router</strong> selected.
+            In Coolify → <strong>Manage Domains</strong>, add <code className="bg-white px-1.5 py-0.5 rounded font-mono">https://*.{form.baseDomain}</code> and mount persistent storage at <code className="bg-white px-1.5 py-0.5 rounded font-mono">/app/storage</code> (or <code className="bg-white px-1.5 py-0.5 rounded font-mono">{form.deploymentRoot}</code>).
+          </p>
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-semibold text-gray-700 mb-1">Deployment Engine Mode</label>
+            <select
+              value={form.deploymentMode}
+              onChange={(e) => setForm({ ...form, deploymentMode: e.target.value as 'COOLIFY_PROXY' | 'NGINX_HOST' })}
+              className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm bg-white"
+            >
+              <option value="COOLIFY_PROXY">Coolify Reverse Proxy + Built-in Subdomain Router (Recommended for Coolify)</option>
+              <option value="NGINX_HOST">Dedicated Host Nginx + Certbot CLI (Bare-Metal VPS / Shared Volume)</option>
+            </select>
+          </div>
+
           <div>
             <label className="block text-xs font-semibold text-gray-700 mb-1">Wildcard Base Domain</label>
             <input

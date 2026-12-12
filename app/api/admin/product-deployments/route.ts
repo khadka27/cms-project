@@ -155,8 +155,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const deploymentRootBase = cfg.mode === 'local' ? cfg.localLiveRoot : cfg.deploymentRoot;
-    const deploymentPath = path.join(deploymentRootBase, slug);
+    const deploymentPath = path.join(cfg.effectiveLiveRoot, slug);
     const deploymentUrl = `https://${fullSubdomain}`;
 
     // Create DB record first to get persistent CUID
