@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import ZipDropzone, { type UploadedZipSummary } from '@/components/admin/product-deployments/ZipDropzone';
 import DeploymentPreview from '@/components/admin/product-deployments/DeploymentPreview';
+import ImageUpload from '@/components/admin/ImageUpload';
 import type { Subcategory } from '@/lib/types';
 
 function slugify(val: string) {
@@ -282,7 +283,7 @@ export default function NewProductDeploymentPage() {
           </div>
 
           {listInProducts && (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-slate-50/70 p-4 rounded-xl border border-gray-100">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-slate-50/70 p-4 rounded-xl border border-gray-100">
               <div>
                 <label className="block text-xs font-semibold text-gray-700 mb-1">Price (USD)</label>
                 <input
@@ -310,17 +311,20 @@ export default function NewProductDeploymentPage() {
                 </select>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">Cover Image URL (optional)</label>
-                <input
-                  value={coverImage}
-                  onChange={(e) => setCoverImage(e.target.value)}
-                  placeholder="https://..."
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm bg-white"
-                />
+              <div className="md:col-span-2">
+                <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                  Cover Image (Upload Local or Paste URL, optional)
+                </label>
+                <div className="bg-white p-3 rounded-xl border border-gray-200">
+                  <ImageUpload
+                    value={coverImage}
+                    onChange={setCoverImage}
+                    type="products"
+                  />
+                </div>
               </div>
 
-              <div className="md:col-span-3">
+              <div className="md:col-span-2">
                 <label className="block text-xs font-semibold text-gray-700 mb-1">Short Catalog Description</label>
                 <textarea
                   rows={2}

@@ -30,6 +30,7 @@ import {
   formatBytes,
 } from '@/components/admin/product-deployments/StatusBadges';
 import ZipDropzone, { type UploadedZipSummary } from '@/components/admin/product-deployments/ZipDropzone';
+import ImageUpload from '@/components/admin/ImageUpload';
 import type { Subcategory } from '@/lib/types';
 
 interface FileItem {
@@ -480,7 +481,7 @@ export default function ProductDeploymentDetailPage() {
                 </label>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-semibold text-gray-600 mb-1">Price (USD)</label>
                   <input
@@ -505,15 +506,19 @@ export default function ProductDeploymentDetailPage() {
                     ))}
                   </select>
                 </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-gray-600 mb-1">Cover Image URL</label>
-                  <input
-                    value={coverImage}
-                    onChange={(e) => setCoverImage(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm"
-                  />
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-semibold text-gray-600 mb-1.5">
+                    Cover Image (Upload Local or Paste URL)
+                  </label>
+                  <div className="bg-slate-50/70 p-3 rounded-xl border border-gray-200">
+                    <ImageUpload
+                      value={coverImage}
+                      onChange={setCoverImage}
+                      type="products"
+                    />
+                  </div>
                 </div>
-                <div className="sm:col-span-3">
+                <div className="sm:col-span-2">
                   <label className="block text-[11px] font-semibold text-gray-600 mb-1">Short Description</label>
                   <textarea
                     rows={2}
