@@ -174,7 +174,7 @@ export default function HomePage() {
       .finally(() => setLoading(false));
   }, [activeCategory]);
 
-  const latestProducts = useMemo(() => products.slice(0, 8), [products]);
+  const latestProducts = useMemo(() => products.slice(0, 6), [products]);
   const displayedSubcategories = useMemo(() => {
     if (showAllCategories || subcategories.length <= 10) return subcategories;
     return subcategories.slice(0, 10);
@@ -261,7 +261,7 @@ export default function HomePage() {
     return products.filter((p) => p.subcategoryId === selectedSubcategoryFilter);
   }, [selectedSubcategoryFilter, latestProducts, products]);
 
-  const productSkeletonKeys = ["p1", "p2", "p3", "p4"];
+  const productSkeletonKeys = ["p1", "p2", "p3"];
   const categorySkeletonKeys = ["c1", "c2", "c3", "c4", "c5", "c6"];
 
   return (
@@ -566,7 +566,7 @@ export default function HomePage() {
               className={
                 viewMode === "list"
                   ? "space-y-4"
-                  : "grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6"
+                  : "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7"
               }
             >
               {productSkeletonKeys.map((key) => (
@@ -609,8 +609,8 @@ export default function HomePage() {
                     : filteredProducts.length === 1
                     ? "max-w-xl mx-auto w-full"
                     : filteredProducts.length === 2
-                    ? "grid grid-cols-1 md:grid-cols-2 max-w-4xl mx-auto gap-6 w-full"
-                    : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 w-full"
+                    ? "grid grid-cols-1 md:grid-cols-2 max-w-4xl mx-auto gap-7 w-full"
+                    : "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7 w-full"
                 }
               >
                 {filteredProducts.map((product) => (

@@ -49,7 +49,7 @@ function ProductsContent() {
   useEffect(() => {
     setLoading(true);
     const typeQuery = activeType && activeType !== "all" ? `&type=${activeType}` : "";
-    fetch(`/api/products?page=${page}&limit=12${typeQuery}`)
+    fetch(`/api/products?page=${page}&limit=9${typeQuery}`)
       .then((r) => r.json())
       .then((data) => {
         if (data.products) {
@@ -266,9 +266,9 @@ function ProductsContent() {
 
         {/* Product Grid */}
         {loading ? (
-          <div className={viewMode === "list" ? "space-y-4" : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6"}>
-            {Array.from({ length: 8 }).map((_, i) => (
-              <div key={i} className={viewMode === "list" ? "h-40 bg-slate-100 rounded-2xl animate-pulse" : "h-80"}>
+          <div className={viewMode === "list" ? "space-y-4" : "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7"}>
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className={viewMode === "list" ? "h-40 bg-slate-100 rounded-2xl animate-pulse" : "h-96"}>
                 {viewMode === "grid" && <SkeletonCard />}
               </div>
             ))}
@@ -291,7 +291,7 @@ function ProductsContent() {
             </button>
           </div>
         ) : (
-          <div className={viewMode === "list" ? "flex flex-col gap-6" : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6"}>
+          <div className={viewMode === "list" ? "flex flex-col gap-6" : "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7"}>
             {products.map((product) => (
               <ProductCard key={product.id} product={product} variant={viewMode} />
             ))}

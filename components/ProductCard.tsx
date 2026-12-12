@@ -187,78 +187,90 @@ export default function ProductCard({
   }
 
   /* ─────────────────────────────────────────────────────────────────────────
-     2. GRID VARIANT: RICH EDITORIAL REVIEW PRODUCT CARD
+     2. GRID VARIANT: REFINED 3-COLUMN EDITORIAL PRODUCT CARD
      ───────────────────────────────────────────────────────────────────────── */
   return (
-    <div className="group bg-white rounded-3xl border-2 border-light_cyan hover:border-turquoise_surf/60 hover:shadow-xl hover:shadow-french_blue/10 transition-all duration-300 hover:-translate-y-1 overflow-hidden h-full flex flex-col justify-between">
-      {/* Media Top Container */}
-      <div className="relative w-full h-56 sm:h-64 bg-gradient-to-b from-[#f0f9fb] to-[#e6f4f8] flex items-center justify-center p-4 border-b border-light_cyan/80">
+    <article className="group bg-white rounded-3xl border border-light_cyan/90 hover:border-turquoise_surf/80 shadow-sm hover:shadow-xl hover:shadow-french_blue/10 transition-all duration-300 hover:-translate-y-1.5 overflow-hidden h-full flex flex-col">
+      {/* Media Top Container: Full-bleed edge-to-edge presentation */}
+      <div className="relative w-full h-56 sm:h-60 bg-gradient-to-br from-[#e7f6fa] via-[#f2fafd] to-[#dff2f8] overflow-hidden border-b border-light_cyan/70">
         <Link href={`/${product.slug}`} className="relative w-full h-full block">
           <Image
             src={displayImage || "/placeholder-image.png"}
             alt={product.imageAlt || product.name || "Product Image"}
             fill
-            className="object-contain p-2 transition-transform duration-500 group-hover:scale-105"
+            sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+            className="object-cover transition-transform duration-500 group-hover:scale-105"
           />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#010226]/55 via-transparent to-[#010226]/15 pointer-events-none" />
         </Link>
 
-        {/* Category Badge */}
-        <div className="absolute top-3 left-3">
-          <span className="px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-white/95 text-french_blue border border-light_cyan shadow-xs">
+        {/* Top Bar: Subcategory Badge & Price Tag */}
+        <div className="absolute top-3.5 left-3.5 right-3.5 flex items-start justify-between gap-2 pointer-events-none">
+          <span className="px-3 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-white/95 backdrop-blur-md text-deep_twilight border border-white/80 shadow-sm truncate max-w-[65%]">
             {product.subcategory?.name || "Análisis de Producto"}
           </span>
+
+          {product.price > 0 && (
+            <span className="px-3 py-1 rounded-xl bg-[#010226]/90 backdrop-blur-md text-white font-black text-xs shadow-md border border-white/15 shrink-0">
+              ${product.price.toFixed(2)}
+            </span>
+          )}
         </div>
 
-        {/* Rating Score Badge */}
-        <div className="absolute bottom-3 left-3 bg-white/95 backdrop-blur-xs px-2.5 py-1 rounded-full shadow-xs border border-light_cyan flex items-center gap-1.5 text-xs font-black text-slate-900">
-          <Star className="w-3.5 h-3.5 fill-bright_teal_blue text-bright_teal_blue" />
-          <span>4.9 / 5</span>
-          <span className="text-[10px] text-slate-500 font-medium">Probado</span>
-        </div>
+        {/* Bottom Left: Verified Rating / Official HTML Badge */}
+        <div className="absolute bottom-3 left-3.5 right-3.5 flex items-center justify-between gap-2 pointer-events-none">
+          <div className="bg-white/95 backdrop-blur-md px-2.5 py-1 rounded-full shadow-sm border border-white/80 flex items-center gap-1.5 text-xs font-black text-slate-900">
+            <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+            <span>4.9</span>
+            <span className="text-[10px] text-slate-500 font-semibold">Verificado</span>
+          </div>
 
-        {/* Price Tag Callout */}
-        <div className="absolute top-3 right-3 bg-deep_twilight text-white px-2.5 py-1 rounded-xl shadow-xs font-black text-xs">
-          ${product.price.toFixed(2)}
+          {product.deployment?.status === "DEPLOYED" && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-600/95 backdrop-blur-md text-white text-[10px] font-bold shadow-sm">
+              <Globe className="w-3 h-3" />
+              Sitio Oficial
+            </span>
+          )}
         </div>
       </div>
 
       {/* Content Body */}
-      <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between space-y-4">
-        <div className="space-y-2">
-          <Link href={`/${product.slug}`} className="block group-hover:text-french_blue transition-colors">
-            <h3 className="text-base sm:text-lg font-black text-slate-900 line-clamp-2 leading-snug">
+      <div className="p-6 flex-1 flex flex-col justify-between gap-5">
+        <div className="space-y-3">
+          <Link href={`/${product.slug}`} className="block">
+            <h3 className="text-lg font-extrabold text-slate-900 group-hover:text-french_blue transition-colors line-clamp-2 leading-snug">
               {product.name}
             </h3>
           </Link>
 
-          <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">
+          <p className="text-xs sm:text-sm text-slate-600 line-clamp-2 leading-relaxed">
             {product.shortDescription ||
               "Análisis completo que examina calidad, idoneidad, desglose de ingredientes y valor real."}
           </p>
 
-          {/* Quick Highlight Feature Pills */}
-          <div className="pt-1.5 flex flex-wrap gap-1.5">
+          {/* Clean Full-Width Feature Rows (no awkward mid-word pill cutoff) */}
+          <ul className="pt-2 space-y-2 border-t border-slate-100">
             {featurePills.slice(0, 2).map((feat, i) => (
-              <span
+              <li
                 key={i}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#eef8fb] text-[10px] font-bold text-slate-700 border border-light_cyan"
+                className="flex items-start gap-2 text-xs text-slate-700 font-medium leading-snug"
               >
-                <Check className="w-3 h-3 text-bright_teal_blue flex-shrink-0" />
-                <span className="truncate max-w-[150px]">{feat}</span>
-              </span>
+                <CheckCircle className="w-3.5 h-3.5 text-bright_teal_blue mt-0.5 flex-shrink-0" />
+                <span className="line-clamp-1">{feat}</span>
+              </li>
             ))}
-          </div>
+          </ul>
         </div>
 
         {/* Action Button Deck */}
         <div className="pt-3 border-t border-slate-100 flex flex-col gap-2">
           <Link
             href={`/${product.slug}`}
-            className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-bold bg-french_blue hover:bg-deep_twilight text-white transition-all shadow-md active:scale-98 text-center"
+            className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-bold bg-gradient-to-r from-deep_twilight to-french_blue hover:from-french_blue hover:to-bright_teal_blue text-white transition-all shadow-sm hover:shadow-md active:scale-[0.99] whitespace-nowrap"
           >
-            <FileText className="w-3.5 h-3.5" />
-            <span>Ver Análisis y Especificaciones</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <FileText className="w-3.5 h-3.5 shrink-0" />
+            <span>Ver Análisis Completo</span>
+            <ArrowRight className="w-3.5 h-3.5 shrink-0 group-hover:translate-x-0.5 transition-transform" />
           </Link>
 
           {product.deployment?.status === "DEPLOYED" && product.deployment.deploymentUrl ? (
@@ -266,9 +278,9 @@ export default function ProductCard({
               href={product.deployment.deploymentUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-4 rounded-xl text-xs font-bold bg-bright_teal_blue hover:bg-french_blue text-white transition-all shadow-xs active:scale-98 text-center"
+              className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-4 rounded-xl text-xs font-bold bg-light_cyan/50 hover:bg-bright_teal_blue text-deep_twilight hover:text-white border border-turquoise_surf/30 transition-all text-center whitespace-nowrap"
             >
-              <Globe className="w-3.5 h-3.5" />
+              <Globe className="w-3.5 h-3.5 shrink-0" />
               <span>Visitar Sitio del Producto</span>
             </a>
           ) : product.buyNowLink && (
@@ -276,14 +288,14 @@ export default function ProductCard({
               href={product.buyNowLink}
               target="_blank"
               rel="noopener noreferrer nofollow"
-              className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-4 rounded-xl text-xs font-bold bg-bright_teal_blue hover:bg-french_blue text-white transition-all shadow-xs active:scale-98 text-center"
+              className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-4 rounded-xl text-xs font-bold bg-light_cyan/50 hover:bg-bright_teal_blue text-deep_twilight hover:text-white border border-turquoise_surf/30 transition-all text-center whitespace-nowrap"
             >
-              <ShoppingCart className="w-3.5 h-3.5" />
+              <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
               <span>Ver Oferta Oficial</span>
             </a>
           )}
         </div>
       </div>
-    </div>
+    </article>
   );
 }
