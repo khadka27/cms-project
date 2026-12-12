@@ -1,10 +1,13 @@
+import fs from 'fs';
 import path from 'path';
 import { execFileSync } from 'child_process';
 import prisma from '@/lib/db';
 
 export interface DeploymentRuntimeConfig {
   baseDomain: string;
+  deploymentMode: 'COOLIFY_PROXY' | 'NGINX_HOST';
   deploymentRoot: string;
+  effectiveLiveRoot: string;
   nginxSitesAvailable: string;
   nginxSitesEnabled: string;
   certbotEmail: string;
@@ -19,7 +22,7 @@ export interface DeploymentRuntimeConfig {
   localLiveRoot: string;
   localNginxRoot: string;
   previewOrigin: string | null;
-  mode: 'production' | 'local';
+  mode: 'coolify' | 'production' | 'local';
 }
 
 let cachedHasNginx: boolean | null = null;
@@ -35,6 +38,23 @@ export function hasNginxBinary(): boolean {
   return cachedHasNginx;
 }
 
+function isDirWritableOrCreatable(targetDir: string): boolean {
+  try {
+    if (fs.existsSync(targetDir)) {
+      fs.accessSync(targetDir, fs.constants.W_OK);
+      return true;
+    }
+    const parent = path.dirname(targetDir);
+    if (fs.existsSync(parent)) {
+      fs.accessSync(parent, fs.constants.W_OK);
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 export async function getOrCreateDeploymentSettings() {
   let settings = await prisma.productDeploymentSettings.findUnique({
     where: { id: 'default' },
@@ -44,7 +64,8 @@ export async function getOrCreateDeploymentSettings() {
       data: {
         id: 'default',
         baseDomain: process.env.PRODUCT_BASE_DOMAIN || 'nutritionalreviews.org',
-        deploymentRoot: process.env.PRODUCT_DEPLOYMENT_ROOT || '/var/www/fishtail-sites/product-deployments',
+        deploymentMode: process.env.PRODUCT_DEPLOYMENT_TARGET || 'COOLIFY_PROXY',
+        deploymentRoot: process.env.PRODUCT_DEPLOYMENT_ROOT || '/var/www/product-deployments',
         nginxSitesAvailable: process.env.NGINX_SITES_AVAILABLE || '/etc/nginx/sites-available',
         nginxSitesEnabled: process.env.NGINX_SITES_ENABLED || '/etc/nginx/sites-enabled',
         certbotEmail: process.env.CERTBOT_EMAIL || process.env.CONTACT_RECEIVER_EMAIL || 'reviewsnutritional@gmail.com',
@@ -60,20 +81,42 @@ export async function getOrCreateDeploymentSettings() {
 export async function getDeploymentRuntimeConfig(): Promise<DeploymentRuntimeConfig> {
   const settings = await getOrCreateDeploymentSettings();
   const storageRoot = path.resolve(process.cwd(), 'storage', 'product-deployments');
+  const localLiveRoot = path.join(storageRoot, 'live');
+  const localNginxRoot = path.join(storageRoot, 'nginx');
   const envMode = (process.env.PRODUCT_DEPLOYMENT_MODE || process.env.DEPLOYMENT_MODE || '').toLowerCase();
 
-  let mode: 'production' | 'local';
+  const configuredTarget = (settings.deploymentMode || 'COOLIFY_PROXY').toUpperCase() as
+    | 'COOLIFY_PROXY'
+    | 'NGINX_HOST';
+
+  let mode: 'coolify' | 'production' | 'local';
   if (envMode === 'production') {
     mode = 'production';
+  } else if (envMode === 'coolify') {
+    mode = 'coolify';
   } else if (envMode === 'local') {
     mode = 'local';
+  } else if (configuredTarget === 'NGINX_HOST' && hasNginxBinary() && process.env.NODE_ENV === 'production') {
+    mode = 'production';
+  } else if (configuredTarget === 'COOLIFY_PROXY') {
+    mode = 'coolify';
   } else {
-    mode = hasNginxBinary() && process.env.NODE_ENV === 'production' ? 'production' : 'local';
+    mode = 'local';
   }
+
+  const configuredRoot = settings.deploymentRoot || '/var/www/product-deployments';
+  const effectiveLiveRoot =
+    mode === 'production'
+      ? configuredRoot
+      : isDirWritableOrCreatable(configuredRoot)
+        ? configuredRoot
+        : localLiveRoot;
 
   return {
     baseDomain: (settings.baseDomain || 'nutritionalreviews.org').trim().toLowerCase(),
-    deploymentRoot: settings.deploymentRoot || '/var/www/fishtail-sites/product-deployments',
+    deploymentMode: configuredTarget,
+    deploymentRoot: configuredRoot,
+    effectiveLiveRoot,
     nginxSitesAvailable: settings.nginxSitesAvailable || '/etc/nginx/sites-available',
     nginxSitesEnabled: settings.nginxSitesEnabled || '/etc/nginx/sites-enabled',
     certbotEmail: settings.certbotEmail || 'reviewsnutritional@gmail.com',
@@ -85,8 +128,8 @@ export async function getDeploymentRuntimeConfig(): Promise<DeploymentRuntimeCon
     maxFileCount: settings.maxFileCount || 1000,
     autoListInProducts: settings.autoListInProducts ?? true,
     storageRoot,
-    localLiveRoot: path.join(storageRoot, 'live'),
-    localNginxRoot: path.join(storageRoot, 'nginx'),
+    localLiveRoot,
+    localNginxRoot,
     previewOrigin: process.env.PRODUCT_PREVIEW_ORIGIN || null,
     mode,
   };

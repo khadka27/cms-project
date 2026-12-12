@@ -338,7 +338,8 @@ model ProductDeploymentJob {
 model ProductDeploymentSettings {
   id                  String   @id @default("default")
   baseDomain          String   @default("nutritionalreviews.org")
-  deploymentRoot      String   @default("/var/www/fishtail-sites/product-deployments")
+  deploymentMode      String   @default("COOLIFY_PROXY")
+  deploymentRoot      String   @default("/var/www/product-deployments")
   nginxSitesAvailable String   @default("/etc/nginx/sites-available")
   nginxSitesEnabled   String   @default("/etc/nginx/sites-enabled")
   certbotEmail        String   @default("reviewsnutritional@gmail.com")

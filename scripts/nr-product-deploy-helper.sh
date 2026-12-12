@@ -6,7 +6,7 @@
 
 set -euo pipefail
 
-DEPLOYMENT_ROOT="${PRODUCT_DEPLOYMENT_ROOT:-/var/www/fishtail-sites/product-deployments}"
+DEPLOYMENT_ROOT="${PRODUCT_DEPLOYMENT_ROOT:-/var/www/product-deployments}"
 NGINX_AVAILABLE="${NGINX_SITES_AVAILABLE:-/etc/nginx/sites-available}"
 NGINX_ENABLED="${NGINX_SITES_ENABLED:-/etc/nginx/sites-enabled}"
 

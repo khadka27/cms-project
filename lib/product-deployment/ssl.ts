@@ -46,6 +46,17 @@ export async function provisionAndVerifySsl(
     };
   }
 
+  if (cfg.mode === 'coolify') {
+    return {
+      sslStatus: 'ACTIVE',
+      certPath: null,
+      keyPath: null,
+      expiresAt: null,
+      message: `HTTPS managed by Coolify reverse proxy for ${subdomain}.`,
+      simulated: true,
+    };
+  }
+
   if (cfg.mode === 'local') {
     const simulatedExpiry = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000);
     return {
@@ -168,6 +179,17 @@ export async function verifyHttpAndHttpsEndpoints(
   subdomain: string,
   sslActive: boolean
 ): Promise<{ verified: boolean; details: string }> {
+  if (cfg.mode === 'coolify') {
+    return {
+      sslStatus: 'ACTIVE',
+      certPath: null,
+      keyPath: null,
+      expiresAt: null,
+      message: `HTTPS managed by Coolify reverse proxy for ${subdomain}.`,
+      simulated: true,
+    };
+  }
+
   if (cfg.mode === 'local') {
     return {
       verified: true,
@@ -201,6 +223,5 @@ export async function verifyHttpAndHttpsEndpoints(
 }
 
 export function getDeploymentRootPath(cfg: DeploymentRuntimeConfig, slug: string): string {
-  const root = cfg.mode === 'local' ? cfg.localLiveRoot : cfg.deploymentRoot;
-  return path.join(root, slug);
+  return path.join(cfg.effectiveLiveRoot, slug);
 }

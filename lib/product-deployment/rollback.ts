@@ -29,7 +29,7 @@ export async function rollbackLiveFilesAndNginx(
   subdomain: string,
   previousMainHtmlFile?: string
 ): Promise<{ restoredFiles: boolean; restoredNginx: boolean; notes: string }> {
-  const rootBase = cfg.mode === 'local' ? cfg.localLiveRoot : cfg.deploymentRoot;
+  const rootBase = cfg.effectiveLiveRoot;
   const liveDir = path.join(rootBase, slug);
   const backupDir = path.join(rootBase, `${slug}.backup`);
 
@@ -50,7 +50,7 @@ export async function rollbackLiveFilesAndNginx(
   }
 
   const confName = getNginxConfigFilename(slug);
-  if (cfg.mode === 'local') {
+  if (cfg.mode !== 'production') {
     const confPath = path.join(cfg.localNginxRoot, confName);
     const bakPath = `${confPath}.bak`;
     try {

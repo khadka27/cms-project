@@ -145,7 +145,7 @@ export async function applyNginxConfig(
   const confName = getNginxConfigFilename(opts.slug);
   const content = buildNginxServerConfig(opts);
 
-  if (cfg.mode === 'local') {
+  if (cfg.mode !== 'production') {
     await fsp.mkdir(cfg.localNginxRoot, { recursive: true });
     const confPath = path.join(cfg.localNginxRoot, confName);
     const backupPath = `${confPath}.bak`;
@@ -205,7 +205,7 @@ export async function applyNginxConfig(
 
 export async function removeNginxConfig(cfg: DeploymentRuntimeConfig, slug: string): Promise<void> {
   const confName = getNginxConfigFilename(slug);
-  if (cfg.mode === 'local') {
+  if (cfg.mode !== 'production') {
     await fsp.rm(path.join(cfg.localNginxRoot, confName), { force: true });
     await fsp.rm(path.join(cfg.localNginxRoot, `${confName}.bak`), { force: true });
     return;
