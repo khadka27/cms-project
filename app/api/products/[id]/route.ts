@@ -15,6 +15,15 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         },
         author: true,
         ingredients: true,
+        deployment: {
+          select: {
+            id: true,
+            subdomain: true,
+            deploymentUrl: true,
+            status: true,
+            sslStatus: true,
+          },
+        },
       },
     });
     

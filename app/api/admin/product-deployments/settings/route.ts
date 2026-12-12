@@ -1,0 +1,70 @@
+import { NextRequest, NextResponse } from 'next/server';
+import prisma from '@/lib/db';
+import { requireAdminSession } from '@/lib/product-deployment/auth';
+import { getOrCreateDeploymentSettings } from '@/lib/product-deployment/config';
+
+export async function GET() {
+  const auth = await requireAdminSession();
+  if (!auth.ok) return auth.response;
+
+  try {
+    const settings = await getOrCreateDeploymentSettings();
+    return NextResponse.json({ settings });
+  } catch (err) {
+    console.error('[ProductDeployment Settings GET] Error:', err);
+    return NextResponse.json({ error: 'Failed to load settings' }, { status: 500 });
+  }
+}
+
+export async function PUT(req: NextRequest) {
+  const auth = await requireAdminSession();
+  if (!auth.ok) return auth.response;
+
+  try {
+    const body = await req.json();
+    await getOrCreateDeploymentSettings();
+
+    const baseDomain = String(body.baseDomain || '')
+      .trim()
+      .toLowerCase()
+      .replace(/^https?:\/\//, '')
+      .replace(/\/.*$/, '');
+
+    if (!baseDomain || !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(baseDomain)) {
+      return NextResponse.json({ error: 'Valid base domain is required (e.g. nutritionalreviews.org).' }, { status: 400 });
+    }
+
+    const deploymentRoot = String(body.deploymentRoot || '').trim();
+    if (!deploymentRoot.startsWith('/')) {
+      return NextResponse.json({ error: 'Deployment root must be an absolute path.' }, { status: 400 });
+    }
+
+    const sslMode = String(body.sslMode || 'WILDCARD_OR_INDIVIDUAL').toUpperCase();
+    if (!['WILDCARD', 'INDIVIDUAL', 'WILDCARD_OR_INDIVIDUAL', 'DISABLED'].includes(sslMode)) {
+      return NextResponse.json({ error: 'Invalid SSL mode.' }, { status: 400 });
+    }
+
+    const updated = await prisma.productDeploymentSettings.update({
+      where: { id: 'default' },
+      data: {
+        baseDomain,
+        deploymentRoot,
+        nginxSitesAvailable: String(body.nginxSitesAvailable || '/etc/nginx/sites-available').trim(),
+        nginxSitesEnabled: String(body.nginxSitesEnabled || '/etc/nginx/sites-enabled').trim(),
+        certbotEmail: String(body.certbotEmail || 'reviewsnutritional@gmail.com').trim(),
+        sslMode,
+        wildcardCertPath: body.wildcardCertPath ? String(body.wildcardCertPath).trim() : null,
+        wildcardKeyPath: body.wildcardKeyPath ? String(body.wildcardKeyPath).trim() : null,
+        maxZipSizeMb: Math.min(Math.max(Number(body.maxZipSizeMb) || 50, 1), 250),
+        maxExtractedSizeMb: Math.min(Math.max(Number(body.maxExtractedSizeMb) || 150, 5), 1000),
+        maxFileCount: Math.min(Math.max(Number(body.maxFileCount) || 1000, 10), 10000),
+        autoListInProducts: body.autoListInProducts !== undefined ? Boolean(body.autoListInProducts) : true,
+      },
+    });
+
+    return NextResponse.json({ success: true, settings: updated });
+  } catch (err) {
+    console.error('[ProductDeployment Settings PUT] Error:', err);
+    return NextResponse.json({ error: 'Failed to save deployment settings' }, { status: 500 });
+  }
+}

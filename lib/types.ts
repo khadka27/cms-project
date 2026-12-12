@@ -77,6 +77,13 @@ export interface Product {
   author?: Author;
   ingredients?: Ingredient[];
   subcategory?: Subcategory;
+  deployment?: {
+    id: string;
+    subdomain: string;
+    deploymentUrl: string;
+    status: string;
+    sslStatus: string;
+  } | null;
 }
 
 export interface HeroSettings {

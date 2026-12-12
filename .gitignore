@@ -38,5 +38,6 @@ next-env.d.ts
 # uploads (keep directory but ignore uploaded files)
 /public/uploads/*
 !/public/uploads/.gitkeep
+/storage/
 
 /lib/generated/prisma

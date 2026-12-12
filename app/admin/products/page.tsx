@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Plus, Pencil, Trash2, Search, Package, ExternalLink } from 'lucide-react';
+import { Plus, Pencil, Trash2, Search, Package, ExternalLink, Globe, Wrench } from 'lucide-react';
 import type { Product, Subcategory } from '@/lib/types';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -15,6 +15,7 @@ export default function AdminProductsPage() {
   const [subcategories, setSubcategories] = useState<Subcategory[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [typeFilter, setTypeFilter] = useState<'ALL' | 'HTML' | 'NUTRA' | 'ECOM'>('ALL');
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
 
@@ -62,8 +63,17 @@ export default function AdminProductsPage() {
   const getSubcategoryName = (id: string) => subcategories.find(s => s.id === id)?.name ?? '—';
 
   const filtered = products.filter(p => {
-    const matchType = String(p.categoryType).toUpperCase() === 'ECOM';
-    const matchSearch = !search || p.name.toLowerCase().includes(search.toLowerCase());
+    const matchType =
+      typeFilter === 'ALL'
+        ? true
+        : typeFilter === 'HTML'
+          ? Boolean(p.deployment)
+          : String(p.categoryType).toUpperCase() === typeFilter;
+    const matchSearch =
+      !search ||
+      p.name.toLowerCase().includes(search.toLowerCase()) ||
+      p.slug.toLowerCase().includes(search.toLowerCase()) ||
+      (p.deployment?.subdomain || '').toLowerCase().includes(search.toLowerCase());
     return matchType && matchSearch;
   });
 
@@ -79,17 +89,38 @@ export default function AdminProductsPage() {
             <p className="text-gray-400 text-xs mt-0.5">{loading ? '…' : `${products.length} total`}</p>
           </div>
         </div>
-        <Link href="/admin/products/new"
-          className="flex items-center gap-1.5 px-4 py-2.5 bg-gradient-to-r from-french_blue to-bright_teal_blue hover:from-deep_twilight hover:to-french_blue text-white rounded-xl text-sm font-medium transition-all shadow-sm">
-          <Plus className="w-4 h-4" /> Add Product
-        </Link>
+        <div className="flex items-center gap-2.5">
+          <Link href="/admin/product-deployments/new"
+            className="flex items-center gap-1.5 px-3.5 py-2.5 bg-white border border-gray-200 hover:border-bright_teal_blue text-gray-700 hover:text-french_blue rounded-xl text-sm font-medium transition-all shadow-2xs">
+            <Globe className="w-4 h-4" /> Deploy HTML ZIP
+          </Link>
+          <Link href="/admin/products/new"
+            className="flex items-center gap-1.5 px-4 py-2.5 bg-gradient-to-r from-french_blue to-bright_teal_blue hover:from-deep_twilight hover:to-french_blue text-white rounded-xl text-sm font-medium transition-all shadow-sm">
+            <Plus className="w-4 h-4" /> Add Product
+          </Link>
+        </div>
       </div>
 
-      <div className="flex gap-3 flex-wrap">
+      <div className="flex gap-3 flex-wrap items-center">
         <div className="relative flex-1 min-w-48">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search products…"
+          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search products or subdomains…"
             className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-bright_teal_blue focus:border-transparent bg-white" />
+        </div>
+        <div className="flex gap-1 p-1 bg-gray-100 rounded-xl">
+          {([
+            ['ALL', 'All'],
+            ['HTML', 'HTML Sites'],
+            ['NUTRA', 'NUTRA'],
+            ['ECOM', 'ECOM'],
+          ] as const).map(([val, label]) => (
+            <button key={val} type="button" onClick={() => setTypeFilter(val)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                typeFilter === val ? 'bg-white shadow text-gray-900' : 'text-gray-500 hover:text-gray-800'
+              }`}>
+              {label}
+            </button>
+          ))}
         </div>
       </div>
 
@@ -125,7 +156,15 @@ export default function AdminProductsPage() {
                           )}
                         </div>
                         <div className="min-w-0">
-                          <p className="font-medium text-gray-900 line-clamp-1">{prod.name}</p>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <p className="font-medium text-gray-900 line-clamp-1">{prod.name}</p>
+                            {prod.deployment && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold">
+                                <Globe className="w-2.5 h-2.5" />
+                                {prod.deployment.subdomain}
+                              </span>
+                            )}
+                          </div>
                           <p className="text-[11px] text-gray-400 font-mono">/{prod.slug}</p>
                           {prod.shortDescription && (
                             <p className="text-xs text-gray-400 line-clamp-1 mt-0.5">{prod.shortDescription}</p>
@@ -157,11 +196,20 @@ export default function AdminProductsPage() {
                     <td className="px-5 py-3.5 font-semibold text-bright_teal_blue">${prod.price.toFixed(2)}</td>
                     <td className="px-5 py-3.5">
                       <div className="flex items-center gap-1.5 justify-end">
+                        {prod.deployment && (
+                          <Link
+                            href={`/admin/product-deployments/${prod.deployment.id}`}
+                            title="Manage HTML Deployment"
+                            className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 transition-colors"
+                          >
+                            <Wrench className="w-3.5 h-3.5" />
+                          </Link>
+                        )}
                         <Link
-                          href={`/${prod.slug}`}
+                          href={prod.deployment?.status === 'DEPLOYED' ? prod.deployment.deploymentUrl : `/${prod.slug}`}
                           target="_blank"
                           rel="noopener noreferrer"
-                          title="View preview on store"
+                          title={prod.deployment?.status === 'DEPLOYED' ? 'Open deployed subdomain' : 'View preview on store'}
                           className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:text-bright_teal_blue hover:bg-light_cyan/30 transition-colors"
                         >
                           <ExternalLink className="w-3.5 h-3.5" />

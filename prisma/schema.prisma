@@ -123,6 +123,7 @@ model Product {
   subcategoryId       String
 
   ingredients Ingredient[] @relation("ProductIngredients")
+  deployment  ProductDeployment?
 
   @@map("products")
 }
@@ -236,4 +237,171 @@ enum BackgroundType {
   IMAGE
 
   @@map("background_type")
+}
+
+model ProductDeployment {
+  id                 String                     @id @default(cuid())
+  title              String
+  slug               String                     @unique
+  subdomain          String                     @unique
+  originalFilename   String
+  uploadArchivePath  String
+  previewPath        String
+  deploymentPath     String
+  mainHtmlFile       String                     @default("index.html")
+  detectedHtmlFiles  String?                    @db.Text
+  fileCount          Int                        @default(0)
+  totalBytes         Int                        @default(0)
+  deploymentUrl      String
+  status             DeploymentStatus           @default(DRAFT)
+  sslStatus          SslStatus                  @default(NONE)
+  sslExpiresAt       DateTime?
+  currentVersion     Int                        @default(1)
+  lastError          String?                    @db.Text
+  price              Float                      @default(0)
+  shortDescription   String?                    @db.Text
+  coverImage         String?
+  listInProducts     Boolean                    @default(true)
+  subcategoryId      String?
+  productId          String?                    @unique
+  product            Product?                   @relation(fields: [productId], references: [id], onDelete: SetNull)
+  createdAt          DateTime                   @default(now())
+  updatedAt          DateTime                   @updatedAt
+  deployedAt         DateTime?
+  versions           ProductDeploymentVersion[]
+  logs               ProductDeploymentLog[]
+  jobs               ProductDeploymentJob[]
+
+  @@index([status])
+  @@index([createdAt])
+  @@map("product_deployments")
+}
+
+model ProductDeploymentVersion {
+  id               String            @id @default(cuid())
+  deploymentId     String
+  deployment       ProductDeployment @relation(fields: [deploymentId], references: [id], onDelete: Cascade)
+  version          Int
+  originalFilename String
+  uploadPath       String
+  previewPath      String?
+  mainHtmlFile     String            @default("index.html")
+  fileCount        Int               @default(0)
+  totalBytes       Int               @default(0)
+  checksum         String?
+  status           DeploymentStatus  @default(DRAFT)
+  notes            String?
+  createdAt        DateTime          @default(now())
+  deployedAt       DateTime?
+
+  @@unique([deploymentId, version])
+  @@index([deploymentId, createdAt])
+  @@map("product_deployment_versions")
+}
+
+model ProductDeploymentLog {
+  id           String             @id @default(cuid())
+  deploymentId String
+  deployment   ProductDeployment  @relation(fields: [deploymentId], references: [id], onDelete: Cascade)
+  version      Int?
+  level        DeploymentLogLevel @default(INFO)
+  step         String?
+  message      String
+  details      String?            @db.Text
+  createdAt    DateTime           @default(now())
+
+  @@index([deploymentId, createdAt])
+  @@map("product_deployment_logs")
+}
+
+model ProductDeploymentJob {
+  id           String              @id @default(cuid())
+  deploymentId String
+  deployment   ProductDeployment   @relation(fields: [deploymentId], references: [id], onDelete: Cascade)
+  version      Int
+  jobType      DeploymentJobType   @default(DEPLOY)
+  status       DeploymentJobStatus @default(PENDING)
+  attempts     Int                 @default(0)
+  maxAttempts  Int                 @default(3)
+  lockedAt     DateTime?
+  lockedBy     String?
+  error        String?             @db.Text
+  createdAt    DateTime            @default(now())
+  startedAt    DateTime?
+  completedAt  DateTime?
+
+  @@index([status, createdAt])
+  @@index([deploymentId])
+  @@map("product_deployment_jobs")
+}
+
+model ProductDeploymentSettings {
+  id                  String   @id @default("default")
+  baseDomain          String   @default("nutritionalreviews.org")
+  deploymentRoot      String   @default("/var/www/fishtail-sites/product-deployments")
+  nginxSitesAvailable String   @default("/etc/nginx/sites-available")
+  nginxSitesEnabled   String   @default("/etc/nginx/sites-enabled")
+  certbotEmail        String   @default("reviewsnutritional@gmail.com")
+  sslMode             String   @default("WILDCARD_OR_INDIVIDUAL")
+  wildcardCertPath    String?
+  wildcardKeyPath     String?
+  maxZipSizeMb        Int      @default(50)
+  maxExtractedSizeMb  Int      @default(150)
+  maxFileCount        Int      @default(1000)
+  autoListInProducts  Boolean  @default(true)
+  updatedAt           DateTime @updatedAt
+
+  @@map("product_deployment_settings")
+}
+
+enum DeploymentStatus {
+  DRAFT
+  QUEUED
+  VALIDATING
+  EXTRACTING
+  DEPLOYING
+  SSL_PENDING
+  DEPLOYED
+  FAILED
+  ROLLED_BACK
+
+  @@map("deployment_status")
+}
+
+enum SslStatus {
+  NONE
+  PENDING
+  ACTIVE
+  FAILED
+
+  @@map("ssl_status")
+}
+
+enum DeploymentJobType {
+  DEPLOY
+  REDEPLOY
+  ROLLBACK
+  RETRY_SSL
+  DELETE
+
+  @@map("deployment_job_type")
+}
+
+enum DeploymentJobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELLED
+
+  @@map("deployment_job_status")
+}
+
+enum DeploymentLogLevel {
+  INFO
+  WARN
+  ERROR
+  SUCCESS
+
+  @@map("deployment_log_level")
 }

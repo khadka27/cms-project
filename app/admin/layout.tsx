@@ -23,15 +23,17 @@ import {
   MessageSquareQuote,
   PanelLeftClose,
   PanelLeftOpen,
+  Globe,
 } from "lucide-react";
 
 const navItems = [
-  { label: "Panel Principal",     href: "/admin",                icon: LayoutDashboard, color: "text-sky_aqua" },
-  { label: "Categorías",          href: "/admin/categories",     icon: FolderOpen,      color: "text-turquoise_surf" },
-  { label: "Subcategorías",       href: "/admin/subcategories",  icon: Layers,          color: "text-bright_teal_blue" },
-  { label: "Ingredientes",        href: "/admin/ingredients",    icon: FlaskConical,    color: "text-blue_green" },
-  { label: "Productos",           href: "/admin/products",       icon: Package,         color: "text-sky_aqua" },
-  { label: "Autores",             href: "/admin/authors",        icon: UserCog,         color: "text-frosted_blue" },
+  { label: "Panel Principal",     href: "/admin",                     icon: LayoutDashboard, color: "text-sky_aqua" },
+  { label: "Categorías",          href: "/admin/categories",          icon: FolderOpen,      color: "text-turquoise_surf" },
+  { label: "Subcategorías",       href: "/admin/subcategories",       icon: Layers,          color: "text-bright_teal_blue" },
+  { label: "Ingredientes",        href: "/admin/ingredients",         icon: FlaskConical,    color: "text-blue_green" },
+  { label: "Productos",           href: "/admin/products",            icon: Package,         color: "text-sky_aqua" },
+  { label: "Productos HTML",      href: "/admin/product-deployments", icon: Globe,           color: "text-turquoise_surf" },
+  { label: "Autores",             href: "/admin/authors",             icon: UserCog,         color: "text-frosted_blue" },
   { label: "Artículos",           href: "/admin/articles",       icon: FileText,        color: "text-turquoise_surf" },
   { label: "Artículos SEO",       href: "/admin/seo-article",    icon: Sparkles,        color: "text-sky_aqua" },
   { label: "Testimonios",         href: "/admin/testimonials",   icon: MessageSquareQuote, color: "text-light_cyan" },

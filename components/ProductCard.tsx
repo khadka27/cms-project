@@ -12,6 +12,7 @@ import {
   ArrowUpRight,
   Clock,
   Sparkles,
+  Globe,
 } from "lucide-react";
 
 interface Props {
@@ -149,8 +150,18 @@ export default function ProductCard({
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
 
-            {/* Secondary Action: Buy Now or Compare */}
-            {product.buyNowLink ? (
+            {/* Secondary Action: Buy Now, Live HTML Subdomain, or Compare */}
+            {product.deployment?.status === "DEPLOYED" && product.deployment.deploymentUrl ? (
+              <a
+                href={product.deployment.deploymentUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl font-bold text-xs bg-bright_teal_blue hover:bg-french_blue text-white transition-all shadow-sm active:scale-98 text-center"
+              >
+                <Globe className="w-3.5 h-3.5" />
+                <span>Visitar Sitio del Producto</span>
+              </a>
+            ) : product.buyNowLink ? (
               <a
                 href={product.buyNowLink}
                 target="_blank"
@@ -250,7 +261,17 @@ export default function ProductCard({
             <ArrowRight className="w-3.5 h-3.5" />
           </Link>
 
-          {product.buyNowLink && (
+          {product.deployment?.status === "DEPLOYED" && product.deployment.deploymentUrl ? (
+            <a
+              href={product.deployment.deploymentUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-4 rounded-xl text-xs font-bold bg-bright_teal_blue hover:bg-french_blue text-white transition-all shadow-xs active:scale-98 text-center"
+            >
+              <Globe className="w-3.5 h-3.5" />
+              <span>Visitar Sitio del Producto</span>
+            </a>
+          ) : product.buyNowLink && (
             <a
               href={product.buyNowLink}
               target="_blank"

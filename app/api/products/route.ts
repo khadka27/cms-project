@@ -27,6 +27,15 @@ export async function GET(req: NextRequest) {
             include: { category: true },
           },
           author: true,
+          deployment: {
+            select: {
+              id: true,
+              subdomain: true,
+              deploymentUrl: true,
+              status: true,
+              sslStatus: true,
+            },
+          },
         },
       });
       if (!product) return NextResponse.json({ error: 'Not found' }, { status: 404 });
@@ -60,6 +69,15 @@ export async function GET(req: NextRequest) {
           subcategory: {
             include: {
               category: true,
+            },
+          },
+          deployment: {
+            select: {
+              id: true,
+              subdomain: true,
+              deploymentUrl: true,
+              status: true,
+              sslStatus: true,
             },
           },
         },
