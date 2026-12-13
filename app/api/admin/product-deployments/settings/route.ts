@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db';
 import { requireAdminSession } from '@/lib/product-deployment/auth';
-import { getOrCreateDeploymentSettings } from '@/lib/product-deployment/config';
+import { getOrCreateDeploymentSettings, getDeploymentRuntimeConfig } from '@/lib/product-deployment/config';
 import { getCloudflareEnvStatus } from '@/lib/product-deployment/cloudflare';
 
 export async function GET() {
@@ -9,10 +9,20 @@ export async function GET() {
   if (!auth.ok) return auth.response;
 
   try {
-    const settings = await getOrCreateDeploymentSettings();
+    const [settings, runtime] = await Promise.all([
+      getOrCreateDeploymentSettings(),
+      getDeploymentRuntimeConfig(),
+    ]);
     const cf = getCloudflareEnvStatus();
     return NextResponse.json({
       settings,
+      runtimeStorage: {
+        storageRoot: runtime.storageRoot,
+        effectiveLiveRoot: runtime.effectiveLiveRoot,
+        mode: runtime.mode,
+        isPersistentMount: runtime.isPersistentMount,
+        persistentMountPoint: runtime.persistentMountPoint,
+      },
       cloudflareEnv: {
         configured: cf.configured,
         tokenPresent: cf.tokenPresent,

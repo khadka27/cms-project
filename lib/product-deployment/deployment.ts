@@ -158,29 +158,53 @@ export async function executeDeploymentJob(jobId: string): Promise<void> {
       data: { status: 'EXTRACTING' },
     });
 
+    // Canonical persistent preview path (survives Coolify rebuilds inside storageRoot)
+    const canonicalPreviewDir = assertPathWithinRoot(
+      path.join('previews', deployment.id, `v${targetVersionNumber}`),
+      cfg.storageRoot
+    );
     const versionPreviewDir =
-      versionRecord.previewPath ||
-      assertPathWithinRoot(path.join('previews', deployment.id, `v${targetVersionNumber}`), cfg.storageRoot);
+      versionRecord.previewPath || canonicalPreviewDir;
 
     let mainHtml = versionRecord.mainHtmlFile || deployment.mainHtmlFile || 'index.html';
 
     // Re-extract if preview directory is missing or if archive exists and needs fresh verification
+    let activePreviewDir = versionPreviewDir;
     let hasPreviewDir = false;
-    try {
-      await fsp.access(path.join(/*turbopackIgnore: true*/ versionPreviewDir, mainHtml));
-      hasPreviewDir = true;
-    } catch {
-      hasPreviewDir = false;
+    for (const candidatePreview of Array.from(new Set([versionPreviewDir, canonicalPreviewDir]))) {
+      try {
+        await fsp.access(path.join(/*turbopackIgnore: true*/ candidatePreview, mainHtml));
+        activePreviewDir = candidatePreview;
+        hasPreviewDir = true;
+        break;
+      } catch {
+        // continue checking
+      }
     }
 
     if (!hasPreviewDir) {
+      const canonicalUploadArchive = path.join(
+        cfg.storageRoot,
+        'uploads',
+        deployment.id,
+        `v${targetVersionNumber}`,
+        path.basename(versionRecord.uploadPath || deployment.originalFilename || 'product-site.zip')
+      );
+      let archiveToExtract = versionRecord.uploadPath;
+      try {
+        await fsp.access(archiveToExtract);
+      } catch {
+        archiveToExtract = canonicalUploadArchive;
+      }
+
       await addDeploymentLog(deployment.id, {
         version: targetVersionNumber,
         level: 'INFO',
         step: 'EXTRACT',
-        message: `Extracting ZIP archive safely from ${versionRecord.uploadPath}`,
+        message: `Extracting ZIP archive safely from ${archiveToExtract}`,
       });
-      const summary = await extractZipSafely(versionRecord.uploadPath, versionPreviewDir, {
+      activePreviewDir = canonicalPreviewDir;
+      const summary = await extractZipSafely(archiveToExtract, activePreviewDir, {
         maxZipBytes: cfg.maxZipSizeMb * 1024 * 1024,
         maxExtractedBytes: cfg.maxExtractedSizeMb * 1024 * 1024,
         maxFileCount: cfg.maxFileCount,
@@ -192,7 +216,8 @@ export async function executeDeploymentJob(jobId: string): Promise<void> {
       await prisma.productDeploymentVersion.update({
         where: { id: versionRecord.id },
         data: {
-          previewPath: versionPreviewDir,
+          previewPath: activePreviewDir,
+          uploadPath: archiveToExtract,
           mainHtmlFile: mainHtml,
           fileCount: summary.fileCount,
           totalBytes: summary.totalBytes,
@@ -208,8 +233,8 @@ export async function executeDeploymentJob(jobId: string): Promise<void> {
       });
     }
 
-    // Verify mainHtml exists cleanly inside versionPreviewDir
-    const resolvedMainHtml = assertPathWithinRoot(mainHtml, versionPreviewDir);
+    // Verify mainHtml exists cleanly inside activePreviewDir
+    const resolvedMainHtml = assertPathWithinRoot(mainHtml, activePreviewDir);
     await fsp.access(resolvedMainHtml);
 
     // Step 3: Atomic live directory deployment
@@ -218,7 +243,7 @@ export async function executeDeploymentJob(jobId: string): Promise<void> {
       data: { status: 'DEPLOYING' },
     });
 
-    const liveDir = await deployDirectoryAtomically(cfg, deployment.slug, versionPreviewDir);
+    const liveDir = await deployDirectoryAtomically(cfg, deployment.slug, activePreviewDir);
     await addDeploymentLog(deployment.id, {
       version: targetVersionNumber,
       level: 'SUCCESS',
@@ -357,7 +382,7 @@ export async function executeDeploymentJob(jobId: string): Promise<void> {
         sslExpiresAt,
         currentVersion: targetVersionNumber,
         mainHtmlFile: mainHtml,
-        previewPath: versionPreviewDir,
+        previewPath: activePreviewDir,
         uploadArchivePath: versionRecord.uploadPath,
         deploymentPath: liveDir,
         deploymentUrl: finalUrl,
@@ -511,7 +536,137 @@ export async function claimAndExecuteSpecificJob(jobId: string): Promise<void> {
   }
 }
 
+export async function ensurePersistentLiveDirectory(
+  deployment: {
+    id: string;
+    slug: string;
+    mainHtmlFile: string;
+    currentVersion: number;
+    originalFilename: string;
+    deploymentPath: string;
+    previewPath: string;
+    uploadArchivePath: string;
+  },
+  existingCfg?: Awaited<ReturnType<typeof getDeploymentRuntimeConfig>>
+): Promise<string | null> {
+  const cfg = existingCfg || (await getDeploymentRuntimeConfig());
+  const expectedLiveDir = assertPathWithinRoot(deployment.slug, cfg.effectiveLiveRoot);
+  const mainFile = deployment.mainHtmlFile || 'index.html';
+
+  const hasMainHtml = async (dirPath: string | null | undefined) => {
+    if (!dirPath) return false;
+    try {
+      await fsp.access(path.join(/*turbopackIgnore: true*/ dirPath, mainFile));
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  // 1. Already present at canonical persistent live directory
+  if (await hasMainHtml(expectedLiveDir)) {
+    if (deployment.deploymentPath !== expectedLiveDir) {
+      await prisma.productDeployment
+        .update({
+          where: { id: deployment.id },
+          data: { deploymentPath: expectedLiveDir },
+        })
+        .catch(() => {});
+    }
+    return expectedLiveDir;
+  }
+
+  // 2. Restore into persistent live directory from any existing extracted preview / legacy live directory
+  const canonicalPreviewDir = assertPathWithinRoot(
+    path.join('previews', deployment.id, `v${deployment.currentVersion}`),
+    cfg.storageRoot
+  );
+  const candidates = Array.from(
+    new Set([deployment.deploymentPath, deployment.previewPath, canonicalPreviewDir])
+  );
+
+  for (const candidate of candidates) {
+    if (await hasMainHtml(candidate)) {
+      const liveDir = await deployDirectoryAtomically(cfg, deployment.slug, candidate);
+      await prisma.productDeployment
+        .update({
+          where: { id: deployment.id },
+          data: { deploymentPath: liveDir },
+        })
+        .catch(() => {});
+      return liveDir;
+    }
+  }
+
+  // 3. Re-extract from persisted .zip archive inside storageRoot if previews/live dirs were missing
+  const canonicalArchive = path.join(
+    cfg.storageRoot,
+    'uploads',
+    deployment.id,
+    `v${deployment.currentVersion}`,
+    path.basename(deployment.uploadArchivePath || deployment.originalFilename || 'product-site.zip')
+  );
+  for (const archivePath of Array.from(new Set([deployment.uploadArchivePath, canonicalArchive]))) {
+    if (!archivePath) continue;
+    try {
+      await fsp.access(archivePath);
+      await extractZipSafely(archivePath, canonicalPreviewDir, {
+        maxZipBytes: cfg.maxZipSizeMb * 1024 * 1024,
+        maxExtractedBytes: cfg.maxExtractedSizeMb * 1024 * 1024,
+        maxFileCount: cfg.maxFileCount,
+      });
+      const liveDir = await deployDirectoryAtomically(cfg, deployment.slug, canonicalPreviewDir);
+      await prisma.productDeployment
+        .update({
+          where: { id: deployment.id },
+          data: {
+            deploymentPath: liveDir,
+            previewPath: canonicalPreviewDir,
+            uploadArchivePath: archivePath,
+          },
+        })
+        .catch(() => {});
+      return liveDir;
+    } catch {
+      // try next candidate
+    }
+  }
+
+  return null;
+}
+
 export async function recoverAndDrainPendingJobsOnStartup(): Promise<void> {
+  try {
+    const cfg = await getDeploymentRuntimeConfig();
+    if (process.env.NODE_ENV === 'production' && !cfg.isPersistentMount) {
+      console.warn(
+        `[ProductDeployment] WARNING: Storage path "${cfg.storageRoot}" does not appear to be on a mounted persistent volume. Mount Coolify Persistent Storage at /app/storage so deployed sites survive container rebuilds.`
+      );
+    }
+
+    // Ensure all deployed sites exist inside the persistent live directory
+    const liveDeployments = await prisma.productDeployment.findMany({
+      where: { status: 'DEPLOYED' },
+      select: {
+        id: true,
+        slug: true,
+        mainHtmlFile: true,
+        currentVersion: true,
+        originalFilename: true,
+        deploymentPath: true,
+        previewPath: true,
+        uploadArchivePath: true,
+      },
+    });
+    for (const dep of liveDeployments) {
+      await ensurePersistentLiveDirectory(dep, cfg).catch((err) => {
+        console.error(`[ProductDeployment] Could not verify/restore ${dep.slug}:`, err);
+      });
+    }
+  } catch (err) {
+    console.error('[ProductDeployment] Live folder persistence check skipped:', err);
+  }
+
   if (process.env.PRODUCT_DEPLOYMENT_EXTERNAL_WORKER === 'true') return;
   try {
     const cutoff = new Date(Date.now() - 5 * 60 * 1000);

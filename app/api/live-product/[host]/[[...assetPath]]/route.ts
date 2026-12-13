@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import fsp from 'fs/promises';
 import path from 'path';
 import prisma from '@/lib/db';
+import { ensurePersistentLiveDirectory } from '@/lib/product-deployment/deployment';
 import {
   assertPathWithinRoot,
   getMimeType,
@@ -39,12 +40,23 @@ export async function GET(
       return new NextResponse('Product site not found or not currently deployed.', { status: 404 });
     }
 
-    // Resolve root directory (deploymentPath or fallback to previewPath)
+    // Resolve root directory (prefer persistent deploymentPath; auto-restore from storageRoot on container redeploy)
     let activeRoot = deployment.deploymentPath;
+    let hasMainHtml = false;
     try {
-      await fsp.access(path.join(activeRoot, deployment.mainHtmlFile));
+      await fsp.access(path.join(/*turbopackIgnore: true*/ activeRoot, deployment.mainHtmlFile));
+      hasMainHtml = true;
     } catch {
-      activeRoot = deployment.previewPath;
+      hasMainHtml = false;
+    }
+
+    if (!hasMainHtml) {
+      const restored = await ensurePersistentLiveDirectory(deployment);
+      if (restored) {
+        activeRoot = restored;
+      } else {
+        activeRoot = deployment.previewPath;
+      }
     }
 
     const rawRel = assetPath && assetPath.length > 0 ? assetPath.join('/') : deployment.mainHtmlFile;

@@ -69,7 +69,11 @@ export async function GET(req: NextRequest) {
       deployments: enriched,
       settings: {
         baseDomain: cfg.baseDomain,
-        deploymentRoot: cfg.deploymentRoot,
+        deploymentRoot: cfg.effectiveLiveRoot,
+        configuredDeploymentRoot: cfg.deploymentRoot,
+        storageRoot: cfg.storageRoot,
+        isPersistentMount: cfg.isPersistentMount,
+        persistentMountPoint: cfg.persistentMountPoint,
         mode: cfg.mode,
         sslMode: cfg.sslMode,
         dnsMode: cfg.dnsMode,

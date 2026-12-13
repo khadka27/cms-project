@@ -57,14 +57,15 @@ Now every deployed subdomain (`https://<productname>.nutritionalreviews.org`) pa
 
 ### 3. Coolify Persistent Storage (CRITICAL!)
 In Coolify Application → **Storages → + Add Persistent Storage**:
-- Mount Path: `/app/storage`
+- Mount Path (Destination Path inside container): `/app/storage`
 
-This preserves uploaded `.zip` archives, previews, and live product sites across Coolify deployments.
+In `CUSTOM_NGINX_PROXY` mode (`PRODUCT_DEPLOYMENT_TARGET=CUSTOM_NGINX_PROXY`), uploaded `.zip` archives, extracted previews, **and** live deployed HTML product folders (`live/`) are all stored inside `/app/storage/product-deployments` (not in ephemeral `/var/www/product-deployments`) so every deployed site persists across Coolify rebuilds and automatically restores if any legacy path changed.
 
 ### 4. Server Environment Variables (Coolify Secrets — Never use `NEXT_PUBLIC_`)
 ```env
 PRODUCT_DEPLOYMENT_TARGET="CUSTOM_NGINX_PROXY"
 PRODUCT_BASE_DOMAIN="nutritionalreviews.org"
+PRODUCT_STORAGE_ROOT="/app/storage/product-deployments"
 PRODUCT_DEPLOYMENT_ROOT="/var/www/product-deployments"
 
 CLOUDFLARE_API_TOKEN="your_cloudflare_api_token"

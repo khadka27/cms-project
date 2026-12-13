@@ -25,6 +25,8 @@ export interface DeploymentRuntimeConfig {
   localNginxRoot: string;
   previewOrigin: string | null;
   mode: 'proxy' | 'production' | 'local';
+  isPersistentMount: boolean;
+  persistentMountPoint: string | null;
 }
 
 let cachedHasNginx: boolean | null = null;
@@ -40,21 +42,78 @@ export function hasNginxBinary(): boolean {
   return cachedHasNginx;
 }
 
-function isDirWritableOrCreatable(targetDir: string): boolean {
+function normalizePath(p: string): string {
+  return path.resolve(p).replace(/\/+$/, '') || '/';
+}
+
+function isSubpathOrSame(target: string, parent: string): boolean {
+  const normTarget = normalizePath(target);
+  const normParent = normalizePath(parent);
+  return normTarget === normParent || normTarget.startsWith(`${normParent}${path.sep}`);
+}
+
+/**
+ * Inspects Linux /proc/mounts to detect whether `targetPath` sits on a mounted
+ * persistent volume (e.g. Coolify persistent storage at `/app/storage`) rather
+ * than the container's ephemeral `/` overlay filesystem.
+ */
+export function findMountedAncestor(targetPath: string): {
+  isPersistentMount: boolean;
+  mountPoint: string | null;
+} {
   try {
-    if (fs.existsSync(targetDir)) {
-      fs.accessSync(targetDir, fs.constants.W_OK);
-      return true;
+    const resolved = normalizePath(targetPath);
+    if (!fs.existsSync('/proc/mounts')) {
+      return { isPersistentMount: false, mountPoint: null };
     }
-    const parent = path.dirname(targetDir);
-    if (fs.existsSync(parent)) {
-      fs.accessSync(parent, fs.constants.W_OK);
-      return true;
+    const raw = fs.readFileSync('/proc/mounts', 'utf8');
+    let bestMount: string | null = null;
+
+    for (const line of raw.split('\n')) {
+      if (!line) continue;
+      const parts = line.split(' ');
+      if (parts.length < 3) continue;
+      const mountPoint = normalizePath(parts[1].replace(/\\040/g, ' '));
+      const fsType = parts[2];
+
+      if (mountPoint === '/' || fsType === 'proc' || fsType === 'sysfs' || fsType === 'tmpfs' || fsType === 'devtmpfs') {
+        continue;
+      }
+
+      if (isSubpathOrSame(resolved, mountPoint)) {
+        if (!bestMount || mountPoint.length > bestMount.length) {
+          bestMount = mountPoint;
+        }
+      }
     }
-    return false;
+
+    return {
+      isPersistentMount: Boolean(bestMount),
+      mountPoint: bestMount,
+    };
   } catch {
-    return false;
+    return { isPersistentMount: false, mountPoint: null };
   }
+}
+
+export function resolvePersistentStorageRoot(): string {
+  const envRoot = (process.env.PRODUCT_STORAGE_ROOT || '').trim();
+  if (envRoot) {
+    const resolved = normalizePath(envRoot);
+    return path.basename(resolved) === 'product-deployments'
+      ? resolved
+      : path.join(resolved, 'product-deployments');
+  }
+
+  const cwdStorage = path.resolve(process.cwd(), 'storage', 'product-deployments');
+  const appStorage = '/app/storage/product-deployments';
+
+  // In Coolify Nixpacks containers, persistent storage is conventionally mounted at /app/storage.
+  if (findMountedAncestor('/app/storage').isPersistentMount) {
+    return appStorage;
+  }
+
+  return cwdStorage;
 }
 
 export async function getOrCreateDeploymentSettings() {
@@ -82,7 +141,7 @@ export async function getOrCreateDeploymentSettings() {
 
 export async function getDeploymentRuntimeConfig(): Promise<DeploymentRuntimeConfig> {
   const settings = await getOrCreateDeploymentSettings();
-  const storageRoot = path.resolve(process.cwd(), 'storage', 'product-deployments');
+  const storageRoot = resolvePersistentStorageRoot();
   const localLiveRoot = path.join(storageRoot, 'live');
   const localNginxRoot = path.join(storageRoot, 'nginx');
   const envMode = (process.env.PRODUCT_DEPLOYMENT_MODE || process.env.DEPLOYMENT_MODE || '').toLowerCase();
@@ -106,13 +165,21 @@ export async function getDeploymentRuntimeConfig(): Promise<DeploymentRuntimeCon
     mode = 'local';
   }
 
-  const configuredRoot = settings.deploymentRoot || '/var/www/product-deployments';
+  const configuredRoot = normalizePath(settings.deploymentRoot || '/var/www/product-deployments');
+  const configuredMount = findMountedAncestor(configuredRoot);
+
+  // In proxy/Coolify mode, NEVER deploy to ephemeral container paths (like /var/www/product-deployments
+  // when running as root inside Docker) unless that exact path is a mounted persistent volume or already
+  // inside persistent storageRoot. Always store live HTML folders inside persistent storageRoot/live.
   const effectiveLiveRoot =
     mode === 'production'
       ? configuredRoot
-      : isDirWritableOrCreatable(configuredRoot)
+      : isSubpathOrSame(configuredRoot, storageRoot) || configuredMount.isPersistentMount
         ? configuredRoot
         : localLiveRoot;
+
+  const liveMount = findMountedAncestor(effectiveLiveRoot);
+  const storageMount = findMountedAncestor(storageRoot);
 
   return {
     baseDomain: (settings.baseDomain || 'nutritionalreviews.org').trim().toLowerCase(),
@@ -136,5 +203,7 @@ export async function getDeploymentRuntimeConfig(): Promise<DeploymentRuntimeCon
     localNginxRoot,
     previewOrigin: process.env.PRODUCT_PREVIEW_ORIGIN || null,
     mode,
+    isPersistentMount: liveMount.isPersistentMount || storageMount.isPersistentMount,
+    persistentMountPoint: liveMount.mountPoint || storageMount.mountPoint,
   };
 }

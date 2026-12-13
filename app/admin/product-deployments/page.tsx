@@ -95,6 +95,9 @@ interface ProductDeploymentRow {
 interface RuntimeSummary {
   baseDomain: string;
   deploymentRoot: string;
+  storageRoot?: string;
+  isPersistentMount?: boolean;
+  persistentMountPoint?: string | null;
   mode: string;
   sslMode: string;
   dnsMode?: string;
@@ -445,8 +448,19 @@ export default function ProductDeploymentsDashboard() {
                 <span
                   className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-[11px]"
                   style={{ fontFamily: 'var(--font-admin-mono), monospace' }}
+                  title={
+                    settings.isPersistentMount
+                      ? `Persisted on mounted volume (${settings.persistentMountPoint})`
+                      : 'Storage folder (mount /app/storage in Coolify Persistent Storage)'
+                  }
                 >
                   {settings.deploymentRoot}
+                </span>
+              )}
+              {settings?.isPersistentMount && (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200/80 font-semibold">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                  Persistent Volume ({settings.persistentMountPoint})
                 </span>
               )}
             </div>
