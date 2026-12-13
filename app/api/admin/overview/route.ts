@@ -3,6 +3,7 @@ import prisma from '@/lib/db';
 import { requireAdminSession } from '@/lib/product-deployment/auth';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const MONTHS_ES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
 interface TrendBucket {
   label: string;
@@ -13,92 +14,183 @@ interface TrendBucket {
   total: number;
 }
 
-export async function GET() {
-  const auth = await requireAdminSession();
-  if (!auth.ok) return auth.response;
+function formatShortEs(date: Date): string {
+  const day = String(date.getUTCDate()).padStart(2, '0');
+  const mon = MONTHS_ES[date.getUTCMonth()] || '';
+  return `${day} ${mon}`;
+}
 
+async function safeQuery<T>(
+  name: string,
+  fn: () => Promise<T>,
+  fallback: T,
+  errors: string[]
+): Promise<T> {
   try {
+    return await fn();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error(`[Admin Overview GET] Query "${name}" failed:`, err);
+    errors.push(`${name}: ${msg}`);
+    return fallback;
+  }
+}
+
+export async function GET() {
+  try {
+    const auth = await requireAdminSession();
+    if (!auth.ok) return auth.response;
+
+    const queryErrors: string[] = [];
+
     const [
       products,
       articles,
       deployments,
-      ingredientsCount,
-      ingredientsRecent,
+      ingredients,
       categoriesCount,
       subcategories,
       subscribers,
-      authorsCount,
+      authors,
     ] = await Promise.all([
-      prisma.product.findMany({
-        select: {
-          id: true,
-          name: true,
-          slug: true,
-          status: true,
-          categoryType: true,
-          createdAt: true,
-          updatedAt: true,
-          subcategory: { select: { name: true } },
-        },
-        orderBy: { updatedAt: 'desc' },
-      }),
-      prisma.article.findMany({
-        select: {
-          id: true,
-          title: true,
-          slug: true,
-          status: true,
-          publishedAt: true,
-          createdAt: true,
-          updatedAt: true,
-          author: { select: { name: true } },
-        },
-        orderBy: { updatedAt: 'desc' },
-      }),
-      prisma.productDeployment.findMany({
-        select: {
-          id: true,
-          title: true,
-          slug: true,
-          subdomain: true,
-          deploymentUrl: true,
-          status: true,
-          sslStatus: true,
-          currentVersion: true,
-          createdAt: true,
-          updatedAt: true,
-          deployedAt: true,
-        },
-        orderBy: { updatedAt: 'desc' },
-      }),
-      prisma.ingredient.count(),
-      prisma.ingredient.findMany({
-        select: { createdAt: true, updatedAt: true },
-      }),
-      prisma.category.count(),
-      prisma.subcategory.findMany({
-        select: {
-          id: true,
-          name: true,
-          categoryType: true,
-          _count: { select: { products: true } },
-        },
-        orderBy: { products: { _count: 'desc' } },
-      }),
-      prisma.subscriber.findMany({
-        select: { id: true, active: true, createdAt: true },
-      }),
-      prisma.author.count(),
+      safeQuery(
+        'products',
+        () =>
+          prisma.product.findMany({
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              status: true,
+              categoryType: true,
+              subcategoryId: true,
+              createdAt: true,
+              updatedAt: true,
+            },
+            orderBy: { updatedAt: 'desc' },
+          }),
+        [],
+        queryErrors
+      ),
+      safeQuery(
+        'articles',
+        () =>
+          prisma.article.findMany({
+            select: {
+              id: true,
+              title: true,
+              slug: true,
+              status: true,
+              publishedAt: true,
+              authorId: true,
+              createdAt: true,
+              updatedAt: true,
+            },
+            orderBy: { updatedAt: 'desc' },
+          }),
+        [],
+        queryErrors
+      ),
+      safeQuery(
+        'deployments',
+        () =>
+          prisma.productDeployment.findMany({
+            select: {
+              id: true,
+              title: true,
+              slug: true,
+              subdomain: true,
+              deploymentUrl: true,
+              status: true,
+              sslStatus: true,
+              currentVersion: true,
+              createdAt: true,
+              updatedAt: true,
+              deployedAt: true,
+            },
+            orderBy: { updatedAt: 'desc' },
+          }),
+        [],
+        queryErrors
+      ),
+      safeQuery(
+        'ingredients',
+        () =>
+          prisma.ingredient.findMany({
+            select: { id: true, createdAt: true, updatedAt: true },
+          }),
+        [],
+        queryErrors
+      ),
+      safeQuery('categories', () => prisma.category.count(), 0, queryErrors),
+      safeQuery(
+        'subcategories',
+        () =>
+          prisma.subcategory.findMany({
+            select: {
+              id: true,
+              name: true,
+              categoryType: true,
+            },
+          }),
+        [],
+        queryErrors
+      ),
+      safeQuery(
+        'subscribers',
+        () =>
+          prisma.subscriber.findMany({
+            select: { id: true, active: true, createdAt: true },
+          }),
+        [],
+        queryErrors
+      ),
+      safeQuery(
+        'authors',
+        () =>
+          prisma.author.findMany({
+            select: { id: true, name: true },
+          }),
+        [],
+        queryErrors
+      ),
     ]);
+
+    // If all core tables failed (e.g. DB unreachable), surface 500 so UI shows Error View
+    if (
+      queryErrors.some((e) => e.startsWith('products:')) &&
+      queryErrors.some((e) => e.startsWith('articles:')) &&
+      queryErrors.some((e) => e.startsWith('deployments:'))
+    ) {
+      return NextResponse.json(
+        { error: 'No se pudo conectar con la base de datos para cargar el panel.' },
+        { status: 500 }
+      );
+    }
+
+    const subcategoryMap = new Map(subcategories.map((s) => [s.id, s.name]));
+    const authorMap = new Map(authors.map((a) => [a.id, a.name]));
+
+    const subcategoryCounts = new Map<string, number>();
+    for (const p of products) {
+      if (p.subcategoryId) {
+        subcategoryCounts.set(p.subcategoryId, (subcategoryCounts.get(p.subcategoryId) || 0) + 1);
+      }
+    }
 
     const now = Date.now();
     const weekAgo = now - 7 * DAY_MS;
     const twoWeeksAgo = now - 14 * DAY_MS;
 
-    const inRange = (date: Date | null | undefined, startMs: number, endMs: number) => {
-      if (!date) return false;
-      const t = date.getTime();
-      return t >= startMs && t < endMs;
+    const toTime = (d: Date | string | null | undefined): number | null => {
+      if (!d) return null;
+      const t = d instanceof Date ? d.getTime() : new Date(d).getTime();
+      return Number.isFinite(t) ? t : null;
+    };
+
+    const inRange = (date: Date | string | null | undefined, startMs: number, endMs: number) => {
+      const t = toTime(date);
+      return t !== null && t >= startMs && t < endMs;
     };
 
     const publishedProducts = products.filter((p) => p.status === 'PUBLISHED').length;
@@ -124,10 +216,10 @@ export async function GET() {
 
     const artThisWeek =
       articles.filter((a) => inRange(a.updatedAt, weekAgo, now + 1)).length +
-      ingredientsRecent.filter((i) => inRange(i.updatedAt, weekAgo, now + 1)).length;
+      ingredients.filter((i) => inRange(i.updatedAt, weekAgo, now + 1)).length;
     const artPrevWeek =
       articles.filter((a) => inRange(a.updatedAt, twoWeeksAgo, weekAgo)).length +
-      ingredientsRecent.filter((i) => inRange(i.updatedAt, twoWeeksAgo, weekAgo)).length;
+      ingredients.filter((i) => inRange(i.updatedAt, twoWeeksAgo, weekAgo)).length;
 
     const heroThisWeek = prodThisWeek + depThisWeek + artThisWeek;
     const heroPrevWeek = prodPrevWeek + depPrevWeek + artPrevWeek;
@@ -154,11 +246,8 @@ export async function GET() {
           inRange(d.updatedAt, bucketStart, bucketEnd + 1)
       ).length;
 
-      const label =
-        i === 0
-          ? 'Esta sem.'
-          : startDate.toLocaleDateString('es-ES', { day: '2-digit', month: 'short' });
-      const range = `${startDate.toLocaleDateString('es-ES', { day: '2-digit', month: 'short' })} – ${endDate.toLocaleDateString('es-ES', { day: '2-digit', month: 'short' })}`;
+      const label = i === 0 ? 'Esta sem.' : formatShortEs(startDate);
+      const range = `${formatShortEs(startDate)} – ${formatShortEs(endDate)}`;
 
       weeklyTrend.push({
         label,
@@ -170,19 +259,22 @@ export async function GET() {
       });
     }
 
-    // Category / pillar comparison for bar chart (no pie, no 3D)
-    const subcategoryBars = subcategories.slice(0, 6).map((s) => ({
-      name: s.name.length > 16 ? `${s.name.slice(0, 15)}…` : s.name,
-      fullName: s.name,
-      count: s._count.products,
-      type: s.categoryType,
-    }));
+    // Category / pillar comparison for bar chart (computed in JS to avoid Prisma adapter _count orderBy issues)
+    const subcategoryBars = [...subcategories]
+      .map((s) => ({
+        name: s.name.length > 16 ? `${s.name.slice(0, 15)}…` : s.name,
+        fullName: s.name,
+        count: subcategoryCounts.get(s.id) || 0,
+        type: s.categoryType,
+      }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 6);
 
     const pillarBars = [
       { name: 'Productos', fullName: 'Productos en Catálogo', count: products.length },
       { name: 'Sitios HTML', fullName: 'Despliegues HTML', count: deployments.length },
       { name: 'Artículos', fullName: 'Guías y Artículos', count: articles.length },
-      { name: 'Ingredientes', fullName: 'Fichas de Ingredientes', count: ingredientsCount },
+      { name: 'Ingredientes', fullName: 'Fichas de Ingredientes', count: ingredients.length },
       { name: 'Subcategorías', fullName: 'Subcategorías', count: subcategories.length },
     ];
 
@@ -193,9 +285,9 @@ export async function GET() {
         title: p.name,
         slug: p.slug,
         kind: 'PRODUCT' as const,
-        categoryLabel: p.subcategory?.name || p.categoryType,
+        categoryLabel: subcategoryMap.get(p.subcategoryId) || p.categoryType,
         status: p.status,
-        updatedAt: p.updatedAt.toISOString(),
+        updatedAt: (p.updatedAt instanceof Date ? p.updatedAt : new Date(p.updatedAt)).toISOString(),
         editHref: `/admin/products/${p.id}`,
         externalUrl: `/${p.slug}`,
       })),
@@ -206,7 +298,7 @@ export async function GET() {
         kind: 'DEPLOYMENT' as const,
         categoryLabel: `v${d.currentVersion} · HTML Subdomain`,
         status: d.status,
-        updatedAt: d.updatedAt.toISOString(),
+        updatedAt: (d.updatedAt instanceof Date ? d.updatedAt : new Date(d.updatedAt)).toISOString(),
         editHref: `/admin/product-deployments/${d.id}`,
         externalUrl: d.status === 'DEPLOYED' ? d.deploymentUrl : null,
       })),
@@ -215,9 +307,9 @@ export async function GET() {
         title: a.title,
         slug: a.slug,
         kind: 'ARTICLE' as const,
-        categoryLabel: a.author?.name || 'Editorial',
+        categoryLabel: (a.authorId && authorMap.get(a.authorId)) || 'Editorial',
         status: a.status,
-        updatedAt: a.updatedAt.toISOString(),
+        updatedAt: (a.updatedAt instanceof Date ? a.updatedAt : new Date(a.updatedAt)).toISOString(),
         editHref: `/admin/articles/${a.id}`,
         externalUrl: `/article/${a.slug}`,
       })),
@@ -253,8 +345,8 @@ export async function GET() {
         editorial: {
           articlesTotal: articles.length,
           articlesPublished: publishedArticles,
-          ingredientsTotal: ingredientsCount,
-          authorsTotal: authorsCount,
+          ingredientsTotal: ingredients.length,
+          authorsTotal: authors.length,
           categoriesTotal: categoriesCount,
           subcategoriesTotal: subcategories.length,
           subscribersActive: activeSubscribers,
@@ -266,9 +358,10 @@ export async function GET() {
       subcategoryBars,
       pillarBars,
       records,
+      warnings: queryErrors.length > 0 ? queryErrors : undefined,
     });
   } catch (err) {
-    console.error('[Admin Overview GET] Error:', err);
+    console.error('[Admin Overview GET] Fatal Error:', err);
     return NextResponse.json(
       { error: 'No se pudo cargar el resumen operativo del panel.' },
       { status: 500 }
