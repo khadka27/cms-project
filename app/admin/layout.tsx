@@ -24,6 +24,8 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Globe,
+  Maximize2,
+  Minimize2,
 } from "lucide-react";
 
 const navItems = [
@@ -52,9 +54,28 @@ function Sidebar({
 }) {
   const pathname = usePathname();
   const { data: session } = useSession();
+  const [hoverTip, setHoverTip] = useState<{ label: string; top: number } | null>(null);
+
+  const showTip = (label: string, el: HTMLElement) => {
+    if (!collapsed) return;
+    const rect = el.getBoundingClientRect();
+    setHoverTip({ label, top: rect.top + rect.height / 2 });
+  };
 
   return (
-    <div className="flex flex-col h-full bg-[#010226] text-white select-none relative">
+    <div
+      className="flex flex-col h-full bg-[#091128] text-white select-none relative overflow-x-hidden"
+      onMouseLeave={() => setHoverTip(null)}
+    >
+      {/* Floating Tooltip for collapsed state (rendered outside scrollable nav so zero scrollbar) */}
+      {collapsed && hoverTip && (
+        <div
+          style={{ top: hoverTip.top, left: 76 }}
+          className="fixed -translate-y-1/2 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-white/15 text-white text-xs font-semibold whitespace-nowrap shadow-xl pointer-events-none z-[100]"
+        >
+          {hoverTip.label}
+        </div>
+      )}
       {/* Brand */}
       <div className={`shrink-0 flex items-center border-b border-white/8 ${collapsed ? "justify-center p-3.5" : "justify-between px-4 py-3.5"}`}>
         <div className="flex items-center gap-2.5 min-w-0">
@@ -104,9 +125,9 @@ function Sidebar({
       )}
 
       {/* Nav items */}
-      <nav className={`flex-1 min-h-0 overflow-y-auto space-y-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${collapsed ? "px-2 py-2" : "px-3 py-2.5"}`}>
+      <nav className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden space-y-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${collapsed ? "px-2.5 py-2.5" : "px-3 py-2.5"}`}>
         {!collapsed && (
-          <p className="text-[10px] font-bold text-white/30 uppercase tracking-widest px-3 my-1.5">Navegación</p>
+          <p className="text-[10px] font-bold text-white/35 uppercase tracking-widest px-3 my-1.5">Navegación</p>
         )}
         {navItems.map((item) => {
           const active = pathname === item.href ||
@@ -117,30 +138,24 @@ function Sidebar({
               key={item.href}
               href={item.href}
               onClick={onClose}
-              title={collapsed ? item.label : undefined}
-              className={`group flex items-center rounded-xl font-medium transition-all duration-150 relative ${
+              onMouseEnter={(e) => showTip(item.label, e.currentTarget)}
+              onMouseLeave={() => setHoverTip(null)}
+              className={`group flex items-center rounded-xl font-medium transition-all duration-150 ${
                 collapsed
-                  ? "justify-center p-2.5 text-[13px]"
+                  ? "justify-center h-10 w-full text-[13px]"
                   : "gap-2.5 px-3 py-2 text-[13px]"
               } ${
                 active
-                  ? "bg-bright_teal_blue/20 text-white border border-turquoise_surf/35 shadow-xs font-semibold"
-                  : "text-white/60 hover:bg-white/8 hover:text-white"
+                  ? "bg-[#0077B6]/25 text-white border border-[#0077B6]/45 shadow-xs font-semibold"
+                  : "text-white/65 hover:bg-white/8 hover:text-white border border-transparent"
               }`}
             >
-              <Icon className={`w-4 h-4 flex-shrink-0 ${active ? "text-sky_aqua" : item.color + " opacity-75 group-hover:opacity-100"}`} />
+              <Icon className={`w-4 h-4 flex-shrink-0 ${active ? "text-sky_aqua" : item.color + " opacity-80 group-hover:opacity-100"}`} />
               {!collapsed && (
                 <>
                   <span className="flex-1 truncate">{item.label}</span>
                   {active && <ChevronRight className="w-3.5 h-3.5 text-sky_aqua flex-shrink-0" />}
                 </>
-              )}
-
-              {/* Tooltip on collapsed desktop view */}
-              {collapsed && (
-                <div className="absolute left-full ml-3 px-2.5 py-1.5 rounded-lg bg-[#010226] border border-white/20 text-white text-xs font-semibold whitespace-nowrap shadow-2xl pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity z-50">
-                  {item.label}
-                </div>
               )}
             </Link>
           );
@@ -148,38 +163,30 @@ function Sidebar({
       </nav>
 
       {/* Footer */}
-      <div className={`shrink-0 mt-auto space-y-1 border-t border-white/8 bg-[#010226] ${collapsed ? "p-2" : "px-3 pb-3 pt-2.5"}`}>
+      <div className={`shrink-0 mt-auto space-y-1 border-t border-white/10 bg-[#091128] ${collapsed ? "p-2.5" : "px-3 pb-3 pt-2.5"}`}>
         <Link
           href="/"
           onClick={onClose}
-          title={collapsed ? "Volver al Sitio" : undefined}
-          className={`flex items-center rounded-xl text-xs text-white/50 hover:bg-white/8 hover:text-white transition-all font-medium relative group ${
-            collapsed ? "justify-center p-2" : "gap-2.5 px-3 py-1.5"
+          onMouseEnter={(e) => showTip("Volver al Sitio", e.currentTarget)}
+          onMouseLeave={() => setHoverTip(null)}
+          className={`flex items-center rounded-xl text-xs text-white/60 hover:bg-white/8 hover:text-white transition-all font-medium ${
+            collapsed ? "justify-center h-9 w-full" : "gap-2.5 px-3 py-1.5"
           }`}
         >
           <ArrowLeft className="w-3.5 h-3.5 flex-shrink-0" />
           {!collapsed && <span>Volver al Sitio</span>}
-          {collapsed && (
-            <div className="absolute left-full ml-3 px-2.5 py-1.5 rounded-lg bg-[#010226] border border-white/20 text-white text-xs font-semibold whitespace-nowrap shadow-2xl pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity z-50">
-              Volver al Sitio
-            </div>
-          )}
         </Link>
 
         <button
           onClick={() => signOut({ callbackUrl: "/admin/login" })}
-          title={collapsed ? "Cerrar Sesión" : undefined}
-          className={`w-full flex items-center rounded-xl text-xs text-white/50 hover:bg-red-500/15 hover:text-red-400 transition-all font-medium cursor-pointer relative group ${
-            collapsed ? "justify-center p-2" : "gap-2.5 px-3 py-1.5"
+          onMouseEnter={(e) => showTip("Cerrar Sesión", e.currentTarget)}
+          onMouseLeave={() => setHoverTip(null)}
+          className={`w-full flex items-center rounded-xl text-xs text-white/60 hover:bg-red-500/15 hover:text-red-400 transition-all font-medium cursor-pointer ${
+            collapsed ? "justify-center h-9 w-full" : "gap-2.5 px-3 py-1.5"
           }`}
         >
           <LogOut className="w-3.5 h-3.5 flex-shrink-0" />
           {!collapsed && <span>Cerrar Sesión</span>}
-          {collapsed && (
-            <div className="absolute left-full ml-3 px-2.5 py-1.5 rounded-lg bg-[#010226] border border-white/20 text-white text-xs font-semibold whitespace-nowrap shadow-2xl pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity z-50">
-              Cerrar Sesión
-            </div>
-          )}
         </button>
 
         {/* Desktop Collapse / Expand Toggle Button */}
@@ -210,6 +217,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   // Load user's sidebar preference safely
   useEffect(() => {
@@ -240,14 +248,35 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     setSidebarOpen(false);
   }, [pathname]);
 
-  // Close mobile sidebar on Escape key
+  // Close mobile sidebar on Escape key and track browser fullscreen state
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") setSidebarOpen(false);
     };
+    const handleFullscreenChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    document.addEventListener("fullscreenchange", handleFullscreenChange);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("fullscreenchange", handleFullscreenChange);
+    };
   }, []);
+
+  const toggleFullscreen = async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+        setCollapsed(true);
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch {
+      // Fallback: toggle collapsed sidebar focus mode if browser blocks fullscreen
+      toggleCollapse();
+    }
+  };
 
   const hideSidebar = pathname === "/admin/login" || pathname?.startsWith("/admin/login");
 
@@ -263,8 +292,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     <div className="fixed inset-0 flex bg-gradient-to-br from-[#eaf4f8] via-[#f0f8fb] to-[#e4f2f7] overflow-hidden z-30">
       {/* Desktop / Tablet Sidebar */}
       <aside
-        className={`hidden md:flex flex-col shrink-0 h-full bg-[#010226] border-r border-french_blue/30 shadow-xl transition-all duration-300 ease-in-out ${
-          collapsed ? "w-20" : "w-56 lg:w-64"
+        className={`hidden md:flex flex-col shrink-0 h-full bg-[#091128] border-r border-slate-800/80 shadow-xl overflow-hidden transition-all duration-300 ease-in-out ${
+          collapsed ? "w-[72px]" : "w-56 lg:w-64"
         }`}
       >
         <Sidebar
@@ -326,6 +355,22 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
           {/* Quick actions: icons on mobile, icon + text on tablet/desktop */}
           <div className="flex items-center gap-1.5 sm:gap-2.5 flex-shrink-0">
+            <button
+              type="button"
+              onClick={() => void toggleFullscreen()}
+              className="hidden sm:flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-gray-700 hover:text-[#0077B6] hover:bg-[#0077B6]/10 rounded-xl transition-colors border border-gray-200/70 hover:border-[#0077B6]/30 shadow-2xs cursor-pointer"
+              title={isFullscreen ? "Salir de pantalla completa" : "Pantalla completa"}
+            >
+              {isFullscreen ? (
+                <Minimize2 className="w-3.5 h-3.5" />
+              ) : (
+                <Maximize2 className="w-3.5 h-3.5" />
+              )}
+              <span className="hidden lg:inline">
+                {isFullscreen ? "Salir" : "Pantalla Completa"}
+              </span>
+            </button>
+
             <Link
               href="/"
               target="_blank"
@@ -349,7 +394,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </header>
 
         {/* Scrollable Viewport */}
-        <main className="flex-1 p-3 sm:p-5 md:p-6 lg:p-8 overflow-y-auto overflow-x-hidden">
+        <main className="flex-1 p-3 sm:p-5 lg:p-6 overflow-y-auto overflow-x-hidden">
           {children}
         </main>
       </div>

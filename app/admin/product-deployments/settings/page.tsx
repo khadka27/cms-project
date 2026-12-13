@@ -92,7 +92,7 @@ export default function ProductDeploymentSettingsPage() {
   if (loading || !form) return <div className="h-96 bg-gray-100 rounded-2xl animate-pulse" />;
 
   return (
-    <div className="max-w-4xl space-y-6">
+    <div className="w-full space-y-6">
       <div className="flex items-center gap-3">
         <Link
           href="/admin/product-deployments"
